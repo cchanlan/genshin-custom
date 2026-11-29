@@ -153,7 +153,8 @@ export class gcLog extends plugin {
   }
 
   async logJsonFile() {
-    if (!this.e.file && !/https?:\/\//.test(this.e.msg)) return false
+    const hasFile = this.e.file || this.e.message?.some?.(item => item.type === "file")
+    if (!hasFile && !/https?:\/\//i.test(this.e.msg || "")) return false
 
     this.finish("logJsonFile")
     await new ExportLog(this.e).logJson()

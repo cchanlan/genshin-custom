@@ -234,7 +234,7 @@ export default class ExportLog extends base {
   }
 
   normalizeImportFileName(fileName = "") {
-    const baseName = path.basename(fileName).trim()
+    const baseName = path.basename(String(fileName).replace(/\\/g, "/")).trim()
     if (!baseName || [".", ".."].includes(baseName)) return `${this.e.user_id}.json`
 
     const safeName = baseName.replace(/[\\/:*?"<>|]/g, "_")
@@ -245,221 +245,258 @@ export default class ExportLog extends base {
   }
 
   async getImportSource() {
-    const msgUrl = this.getMessageFileUrl(this.e.msg)
-    let fileUrl = ""
-    let fileName = ""
+    const messageFile = this.e.message?.find?.(item => item.type === "file")
+    const file = { ...messageFile?.data, ...messageFile, ...this.e.file }
+    const isHttp = value => typeof value === "string" && /^https?:\/\//i.test(value)
+    let fileUrl = isHttp(file.url) ? file.url : this.getMessageFileUrl(this.e.msg)
+    let fileName = file.name || file.file_name || (typeof file.file === "string" ? file.file : "")
+    const fileId = file.file_id ?? file.id ?? file.fid
+    let base64, localFile
 
-    if (this.e.file) {
-      fileName = this.e.file.name || ""
-      fileUrl = this.e.file.url || ""
-
-      if (!/https?:\/\//.test(fileUrl)) {
-        if (this.e.group?.getFileUrl && this.e.file.fid) {
-          fileUrl = await this.e.group.getFileUrl(this.e.file.fid)
-        } else if (this.e.friend?.getFileUrl && this.e.file.fid) {
-          fileUrl = await this.e.friend.getFileUrl(this.e.file.fid)
+    // 按事件字段和接口能力兼容 Miao/TRSS/JiuLi，不依赖宿主包名。
+    const isOneBot = /napcat|llonebot/i.test(this.e.bot?.version?.app_name || "")
+    if (fileId != null && this.e.bot?.sendApi && (isOneBot || !fileUrl)) {
+      try {
+        const response = await this.e.bot.sendApi("get_file", { file_id: fileId })
+        const data = response?.data || response
+        if (data && response?.status !== "failed" && (response?.retcode == null || Number(response.retcode) === 0)) {
+          fileName ||= data.file_name || data.name || ""
+          if (typeof data.base64 === "string" && data.base64) base64 = data.base64
+          if (typeof data.file === "string" && fs.existsSync(data.file)) localFile = data.file
+          if (isHttp(data.url)) fileUrl = data.url
+          else if (isHttp(data.file)) fileUrl = data.file
         }
+      } catch (error) {
+        logger.warn("[抽卡导入] get_file 获取失败，尝试文件链接", error)
       }
     }
 
-    if (!/https?:\/\//.test(fileUrl) && msgUrl) {
-      fileUrl = msgUrl
-      fileName = this.getImportFileName(fileName, fileUrl)
+    if (!base64 && !localFile && !fileUrl) {
+      const fid = file.fid ?? fileId
+      try {
+        if (fid != null && this.e.group?.getFileUrl) fileUrl = await this.e.group.getFileUrl(fid)
+        else if (fid != null && this.e.friend?.getFileUrl) fileUrl = await this.e.friend.getFileUrl(fid)
+      } catch (error) {
+        logger.warn("[抽卡导入] 文件链接获取失败", error)
+      }
     }
-
-    if (!/https?:\/\//.test(fileUrl)) return false
-
+    if (!base64 && !localFile && !isHttp(fileUrl)) return false
     const importName = this.normalizeImportFileName(this.getImportFileName(fileName, fileUrl))
-
-    return {
-      fileUrl,
-      importName,
-      textPath: `${this.path}${importName}`,
-    }
+    return { fileUrl, importName, base64, localFile }
   }
 
-  /** json导入抽卡记录 */
-  async logJson() {
-    const importSource = await this.getImportSource()
-    if (!importSource) {
-      this.e.reply("文件链接获取失败")
+  getImportAccounts(json) {
+    if (!json || typeof json !== "object" || Array.isArray(json)) return false
+    if (Array.isArray(json.list)) {
+      const srPool = ["1", "2", "11", "12", "21", "22"].includes(String(json.list[0]?.gacha_type))
+      const game = json.info?.srgf_version || (!json.info?.uigf_version && srPool) ? "sr" : "gs"
+      return [{ ...json.info, game, uid: json.info?.uid ?? json.list[0]?.uid, list: json.list }]
+    }
+    const accounts = []
+    for (const [key, game] of [["hk4e", "gs"], ["hkrpg", "sr"]]) {
+      if (json[key] === undefined) continue
+      if (!Array.isArray(json[key])) return false
+      for (const account of json[key]) {
+        if (!account || !Array.isArray(account.list)) return false
+        accounts.push({ ...account, game })
+      }
+    }
+    return accounts.length ? accounts : false
+  }
+
+  async completeImportItems(list, game) {
+    const incomplete = list.filter(record => record && (!record.name || !record.item_type || !record.rank_type))
+    if (!incomplete.length) return true
+    if (incomplete.some(record => !record.item_id)) {
+      await this.e.reply("json文件内容错误：缺少物品名称、类型或星级，且没有 item_id 可补全")
       return false
     }
-    const { textPath, fileUrl, importName } = importSource
-
-    const ret = await common.downFile(fileUrl, textPath)
-    if (!ret) {
-      this.e.reply("下载json文件错误")
-      return false
+    const mapping = game === "sr" ? {
+      url: "https://api-takumi.mihoyo.com/event/rpgsimulator/config?game=hkrpg",
+      role: "avatar", weapon: "equipment", rank: "rarity", weaponName: "光锥",
+    } : {
+      url: "https://api-takumi.mihoyo.com/event/platsimulator/config?gids=2&game=hk4e",
+      role: "all_avatar", weapon: "all_weapon", rank: "level", weaponName: "武器",
     }
     try {
-      let json = {}
-      try {
-        json = JSON.parse(fs.readFileSync(textPath, "utf8"))
-      } catch (error) {
-        this.e.reply(`${importName},json格式错误`)
-        return false
+      const response = await fetch(mapping.url)
+      if (!response.ok) throw new Error("配置请求失败")
+      const config = await response.json()
+      if (!Array.isArray(config.data?.[mapping.role]) || !Array.isArray(config.data?.[mapping.weapon])) {
+        throw new Error("配置内容错误")
       }
-
-      if (lodash.isEmpty(json) || (!json.list && !json.hkrpg && !json.hk4e)) {
-        this.e.reply("json文件内容错误：非统一祈愿记录标准")
-        return false
+      const items = new Map()
+      for (const [key, type] of [[mapping.role, "角色"], [mapping.weapon, mapping.weaponName]]) {
+        for (const item of config.data[key]) items.set(String(item.id ?? item.item_id), { item, type })
       }
-
-      if (json.info?.srgf_version || json.hkrpg) {
-        this.e.isSr = true
-        this.game = "sr"
-      }
-
-      let list = json.list ? json.list : json[this.game === "sr" ? "hkrpg" : "hk4e"][0].list
-
-      if (list && list.length > 0 && (!list[0].name || !list[0].item_type || !list[0].rank_type)) {
-        const configMapping = {
-          hk4e: {
-            configUrl: "https://api-takumi.mihoyo.com/event/platsimulator/config?gids=2&game=hk4e",
-            roleIdLength: 8,
-            weaponIdLength: 5,
-            roleDataKey: "all_avatar",
-            weaponDataKey: "all_weapon",
-            rankKey: "level",
-            unknownRole: "未知角色",
-            unknownWeapon: "未知武器",
-          },
-          hkrpg: {
-            configUrl: "https://api-takumi.mihoyo.com/event/rpgsimulator/config?game=hkrpg",
-            roleIdLength: 4,
-            weaponIdLength: 5,
-            roleDataKey: "avatar",
-            weaponDataKey: "equipment",
-            rankKey: "rarity",
-            unknownRole: "未知角色",
-            unknownWeapon: "未知光锥",
-          },
-        }
-
-        const mapping = this.e.isSr ? configMapping.hkrpg : configMapping.hk4e
-
-        let configData = {}
-        try {
-          const response = await fetch(mapping.configUrl)
-          if (!response.ok) {
-            throw new Error("获取配置文件失败")
-          }
-          configData = await response.json()
-        } catch (error) {
-          this.e.reply("获取或解析配置文件失败")
+      for (const record of incomplete) {
+        const match = items.get(String(record.item_id))
+        if (!match) {
+          await this.e.reply(`物品 ${record.item_id} 的资料暂未收录，请使用包含名称、类型和星级的完整记录重新导入`)
           return false
         }
-
-        const getId = obj => String(obj.id || obj.item_id)
-        const getName = obj => obj.name || obj.item_name
-        const roleList = new Map(configData.data[mapping.roleDataKey].map(i => [getId(i), i]))
-        const weaponList = new Map(configData.data[mapping.weaponDataKey].map(i => [getId(i), i]))
-
-        list.forEach(record => {
-          const idStr = String(record.item_id)
-          if (idStr.length === mapping.roleIdLength) {
-            record.item_type = "角色"
-            const configRole = roleList.get(idStr)
-            if (configRole) {
-              record.name = getName(configRole)
-              record.rank_type = String(configRole[mapping.rankKey])
-            } else {
-              record.name = record.name || mapping.unknownRole
-              record.rank_type = record.rank_type || ""
-            }
-          } else if (idStr.length === mapping.weaponIdLength) {
-            if (this.e.isSr) {
-              record.item_type = "光锥"
-              const configWeapon = weaponList.get(idStr)
-              if (configWeapon) {
-                record.name = getName(configWeapon)
-                record.rank_type = String(configWeapon[mapping.rankKey])
-              } else {
-                record.name = record.name || mapping.unknownWeapon
-                record.rank_type = record.rank_type || ""
-              }
-            } else {
-              record.item_type = "武器"
-              const configWeapon = weaponList.get(idStr)
-              if (configWeapon) {
-                record.name = getName(configWeapon)
-                record.rank_type = String(configWeapon[mapping.rankKey])
-              } else {
-                record.name = record.name || mapping.unknownWeapon
-                record.rank_type = record.rank_type || ""
-              }
-            }
-          }
-        })
+        record.name ||= match.item.name || match.item.item_name
+        record.item_type ||= match.type
+        record.rank_type ||= String(match.item[mapping.rank] || "")
       }
-
-      let data = this.dealJson(list)
-      if (!data) return false
-
-      /** 保存json */
-      let msg = []
-      for (let type in data) {
-        let typeName = this.typeName(this.game)
-        if (!typeName[type]) continue
-        let gachLog = new GachaLog(this.e)
-        gachLog.uid = json.info?.uid
-          ? json.info.uid
-          : json[this.game === "sr" ? "hkrpg" : "hk4e"][0].uid
-        gachLog.type = type
-        gachLog.writeJson(data[type])
-
-        msg.push(`${typeName[type]}记录：${data[type].length}条`)
-      }
-
-      await this.e.reply(
-        `${importName}，${this.e.isSr ? "星铁" : "原神"}记录导入成功\n${msg.join("\n")}`,
-      )
-    } finally {
-      /** 清理文件 */
-      if (fs.existsSync(textPath)) fs.unlink(textPath, () => {})
+      return true
+    } catch (error) {
+      logger.error("[抽卡导入] 获取物品资料失败", error)
+      await this.e.reply("获取物品资料失败，请稍后重试，或导入包含名称、类型和星级的完整记录")
+      return false
     }
   }
 
-  dealJson(list) {
-    let data = {}
-
-    /** 必要字段 */
-    let reqField = ["id", "gacha_type", "item_type", "name", "time"]
-    let reqFieldv4 = ["id", "gacha_type", "item_id", "time"]
-
-    const missing = reqField.filter(field => !list[0][field])
-    const missingV4 = reqFieldv4.filter(field => !list[0][field])
-
-    if (missing.length > 0 && missingV4.length > 0) {
-      if (missing.length > 0) {
-        this.e.reply(`json文件内容错误：缺少必要字段 ${missing.join(', ')}`)
-          return false
+  /** json导入抽卡记录；所有账号校验完成后才写入。 */
+  async logJson() {
+    let tempDir
+    try {
+      const source = await this.getImportSource()
+      if (!source) {
+        await this.e.reply("文件链接获取失败，请重新发送Json文件或可下载的文件链接")
+        return false
       }
-      if (missingV4.length > 0) {
-        this.e.reply(`json文件内容错误：缺少必要字段 ${missingV4.join(", ")}`)
-          return false
+      const { fileUrl, importName, base64, localFile } = source
+      fs.mkdirSync("./temp/uigf", { recursive: true })
+      tempDir = fs.mkdtempSync("./temp/uigf/import-")
+      const textPath = path.join(tempDir, "records.json")
+      if (base64) fs.writeFileSync(textPath, Buffer.from(base64, "base64"))
+      else if (localFile) fs.copyFileSync(localFile, textPath)
+      else if (!(await common.downFile(fileUrl, textPath))) {
+        await this.e.reply("下载json文件错误")
+        return false
       }
+
+      let json
+      try {
+        json = JSON.parse(fs.readFileSync(textPath, "utf8").replace(/^\uFEFF/, ""))
+      } catch (error) {
+        await this.e.reply(`${importName}，json格式错误`)
+        return false
+      }
+      const accounts = this.getImportAccounts(json)
+      if (!accounts) {
+        await this.e.reply("json文件内容错误：非统一祈愿记录标准")
+        return false
+      }
+
+      const plans = new Map()
+      let skipped = 0
+      for (const account of accounts) {
+        if (!account.list.length) continue
+        const uid = String(account.uid ?? "")
+        if (!/^\d{1,20}$/.test(uid) || (typeof account.uid === "number" && !Number.isSafeInteger(account.uid))) {
+          await this.e.reply("json文件内容错误：缺少有效UID")
+          return false
+        }
+        if (account.list.some(record => record?.uid != null && String(record.uid) !== uid)) {
+          await this.e.reply("json文件内容错误：记录UID与所属账号不一致")
+          return false
+        }
+        if (!(await this.completeImportItems(account.list, account.game))) return false
+        const data = this.dealJson(account.list, account.game)
+        if (!data) return false
+        const names = this.typeName(account.game)
+        for (const [type, records] of Object.entries(data)) {
+          if (!names[type]) { skipped += records.length; continue }
+          const key = `${account.game}:${uid}:${type}`
+          if (!plans.has(key)) {
+            const event = { ...this.e, game: account.game, isSr: account.game === "sr", msg: "" }
+            const gacha = new GachaLog(event)
+            gacha.uid = uid
+            gacha.type = type
+            const file = path.join(gacha.path, uid, `${type}.json`)
+            plans.set(key, {
+              gacha, file, name: names[type], game: account.game, records: new Map(),
+            })
+          }
+          const plan = plans.get(key)
+          for (const record of records) {
+            plan.records.set(record.id, {
+              ...plan.records.get(record.id), ...record, uid,
+              lang: record.lang || account.lang || "zh-cn",
+            })
+          }
+        }
+      }
+      if (!plans.size) {
+        await this.e.reply(skipped ? "文件中没有支持的卡池记录，未修改已有记录" : "文件中没有可导入的记录，未修改已有记录")
+        return false
+      }
+
+      // 在目标目录写好临时文件再替换，避免下载同名文件或写入中断截断历史。
+      const staged = []
+      try {
+        for (const plan of plans.values()) {
+          const old = plan.gacha.readJson().list
+          const merged = new Map(old.map(record => [String(record.id), record]))
+          for (const [id, record] of plan.records) merged.set(id, { ...merged.get(id), ...record })
+          const list = this.sortImportRecords([...merged.values()])
+          fs.mkdirSync(path.dirname(plan.file), { recursive: true })
+          const staging = fs.mkdtempSync(path.join(path.dirname(plan.file), ".import-"))
+          const pending = path.join(staging, "records.json")
+          staged.push({ ...plan, staging, pending, count: list.length, before: old.length })
+          fs.writeFileSync(pending, JSON.stringify(list, "", "\t"))
+        }
+        for (const plan of staged) fs.renameSync(plan.pending, plan.file)
+      } finally {
+        for (const plan of staged) fs.rmSync(plan.staging, { recursive: true, force: true })
+      }
+      const msg = staged.map(plan => `${plan.game === "sr" ? "星铁" : "原神"} UID ${plan.gacha.uid} ${plan.name}记录：新增${Math.max(0, plan.count - plan.before)}条，共${plan.count}条`)
+      if (skipped) msg.push(`另有${skipped}条暂不支持的卡池记录未导入`)
+      await this.e.reply(`${importName}，记录导入成功\n${msg.join("\n")}`)
+      return true
+    } catch (error) {
+      logger.error("[抽卡导入] 导入失败", error)
+      await this.e.reply("抽卡记录导入失败，请检查文件或稍后重试")
+      return false
+    } finally {
+      if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true })
     }
+  }
 
-    /** 按id倒序，避免长整型id转成Number后精度丢失 */
-    list.sort((a, b) => {
-      const idA = a.id
-      const idB = b.id
-
-      if (idA.length !== idB.length) {
-        return idB.length - idA.length
-      }
-
-      return idA === idB ? 0 : idB > idA ? 1 : -1
+  sortImportRecords(list) {
+    return list.sort((a, b) => {
+      const idA = String(a.id), idB = String(b.id)
+      return idB.length - idA.length || (idA === idB ? 0 : idB > idA ? 1 : -1)
     })
+  }
 
-    for (let v of list) {
-      if (this.game === "sr") v.uigf_gacha_type = v.gacha_type
-      if (!data[v.uigf_gacha_type]) data[v.uigf_gacha_type] = []
-      data[v.uigf_gacha_type].push(v)
+  dealJson(list, game = this.game) {
+    if (!Array.isArray(list) || !list.length) {
+      this.e.reply("文件中没有可导入的记录")
+      return false
     }
-
+    const data = {}
+    const required = ["id", "gacha_type", "item_type", "name", "rank_type", "time"]
+    for (let index = 0; index < list.length; index++) {
+      const record = list[index]
+      const missing = required.filter(field => !record?.[field])
+      if (missing.length) {
+        this.e.reply(`json文件内容错误：第${index + 1}条记录缺少必要字段 ${missing.join(", ")}`)
+        return false
+      }
+      if (!/^\d+$/.test(String(record.gacha_type))) {
+        this.e.reply(`json文件内容错误：第${index + 1}条记录卡池类型无效`)
+        return false
+      }
+      if (!/^\d+$/.test(String(record.id)) || (typeof record.id === "number" && !Number.isSafeInteger(record.id))) {
+        this.e.reply(`json文件内容错误：第${index + 1}条记录ID无效或已丢失精度，请将ID保存为字符串后重新导出`)
+        return false
+      }
+      if (!["3", "4", "5"].includes(String(record.rank_type))) {
+        this.e.reply(`json文件内容错误：第${index + 1}条记录星级无效`)
+        return false
+      }
+      record.id = String(record.id)
+      record.gacha_type = String(record.gacha_type)
+      record.rank_type = String(record.rank_type)
+      const type = game === "gs" && ["301", "400"].includes(record.gacha_type) ? "301" : record.gacha_type
+      record.uigf_gacha_type = type
+      if (!Object.hasOwn(data, type)) data[type] = []
+      data[type].push(record)
+    }
+    for (const records of Object.values(data)) this.sortImportRecords(records)
     return data
   }
 }
