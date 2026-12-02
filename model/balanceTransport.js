@@ -9,6 +9,12 @@ const MAX_BODY = 2 * 1024 * 1024
 const routes = new Map([
   ['cngfdispatch.yuanshen.com/query_cur_region', ['GET', 2]],
   ['api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie', ['GET', 1]],
+  ['prod-gf-cn-dp01.bhsr.com/query_gateway', ['GET', 1]],
+  ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/panda/qrcode/fetch', ['POST', 1]],
+  ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/panda/qrcode/scan', ['POST', 1]],
+  ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/panda/qrcode/query', ['POST', 1]],
+  ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/granter/login/v2/login', ['POST', 1]],
+  ...['scanQRLogin', 'confirmQRLogin'].map(p => [`passport-api.mihoyo.com/account/ma-cn-passport/app/${p}`, ['POST', 1]]),
   ...['fetch', 'scan', 'query'].map(p => [`hk4e-sdk.mihoyo.com/hk4e_cn/combo/panda/qrcode/${p}`, ['POST', 1]]),
   ['hk4e-sdk.mihoyo.com/hk4e_cn/combo/granter/login/v2/login', ['POST', 1]],
   ...['scanQRLogin', 'confirmQRLogin'].map(p => [`passport-api.mihoyo.com/account/ma-cn-passport/app/${p}`, ['POST', 1]])
@@ -135,7 +141,7 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
           phase = false; return
         }
         if (m.type === 'udpOpen') {
-          if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || m.port < 20000 || m.port > 22999) throw new Error('不允许的游戏网关')
+          if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || (mode === 'starrail' ? m.port !== 23301 : (m.port < 20000 || m.port > 22999))) throw new Error('不允许的游戏网关')
           opened = true; udp = dgram.createSocket('udp4')
           udp.on('error', fail)
           udp.on('message', data => {

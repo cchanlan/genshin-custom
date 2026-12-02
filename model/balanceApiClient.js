@@ -26,7 +26,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart }) 
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return error('当前机器人尚未配置余额API，札记仍可正常查看')
   const old = await cached(uid)
-  if (old && Date.now() - Date.parse(old.queried_at) < 180000) return { ...old, cached: true }
+  if (old && Date.now() - Date.parse(old.queried_at) < 3600000) return { ...old, cached: true }
   const identity = `${owner}:${uid}`
   if (state.active?.identity === identity) return state.active.promise
   if (state.active) return old ? { ...old, cached: true, stale: true, message: '查询繁忙，显示上次余额' } : error('余额正在查询中，请稍后再试')

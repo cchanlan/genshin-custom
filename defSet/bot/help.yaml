@@ -32,6 +32,9 @@
       desc: 绑定查看游戏uid
 - group: 星铁查询指令
   list:
+    - icon: ledger
+      title: '*星琼 #星琼 *星琼统计'
+      desc: 查询当前星琼与开拓月历；查余额可能使在线游戏下线
     - icon: role
       title: "*探索 #星铁探索"
       desc: "战利品开启详情、成就分类进度"

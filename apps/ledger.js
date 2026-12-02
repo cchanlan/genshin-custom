@@ -1,6 +1,7 @@
 import plugin from "../../../lib/plugins/plugin.js"
 import Ledger from "../model/ledger.js"
 import { getLiveBalance } from "../model/liveBalance.js"
+import { getLiveStarRailBalance } from "../model/liveStarRailBalance.js"
 import { ledgerView } from "../model/ledgerView.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 import fs from "node:fs"
@@ -14,7 +15,7 @@ export class ledger extends plugin {
       priority: 300,
       rule: [
         {
-          reg: "^(#原石|#*札记|#*(星铁)?星琼)([0-9]|[一二两三四五六七八九十]+)*月*$",
+          reg: "^(#原石|#*札记|(?:#*|\\*)(?:星铁)?星琼)([0-9]|[一二两三四五六七八九十]+)*月*$",
           fnc: "ledger",
         },
         {
@@ -23,11 +24,11 @@ export class ledger extends plugin {
           fnc: "ledgerTask",
         },
         {
-          reg: "^#*(原石|札记|(星铁)?星琼)统计$",
+          reg: "^(?:#*|\\*)(原石|札记|(星铁)?星琼)统计$",
           fnc: "ledgerCount",
         },
         {
-          reg: "^#*(去年|今年|\\d{4}年)(原石|札记|(星铁)?星琼)统计$",
+          reg: "^(?:#*|\\*)(去年|今年|\\d{4}年)(原石|札记|(星铁)?星琼)统计$",
           fnc: "ledgerCountHistory",
         },
       ],
@@ -53,12 +54,17 @@ export class ledger extends plugin {
     }
   }
 
-  /** 原石余额与札记；历史月份只查札记，星铁保持原查询。 */
+  /** 当前余额与月历；历史月份只查月历，不触发游戏登录。 */
   async ledger() {
     const model = new Ledger(this.e)
+    const msg = String(this.e.msg || "").trim()
+    const currentSr = this.e.isSr && /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
+    const srBalance = currentSr ? await getLiveStarRailBalance(this.e) : null
     let data = await model.get()
     if (this.e.isSr) {
-      if (!data) return
+      if (!data && !currentSr) return
+      if (!data) data = { ...model.screenData, uid: srBalance?.uid || this.e.uid, income: { available: false, month: new Date().getMonth() + 1 } }
+      data.balance = currentSr ? srBalance : { available: false, message: "历史月历查询不触发游戏登录" }
     } else {
       const current = /^(?:#原石|#*札记)$/.test(String(this.e.msg || '').trim())
       const balance = current ? await getLiveBalance(this.e, this.e.uid) : null
