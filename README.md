@@ -112,19 +112,19 @@
 **GitCode（国内直连较快）**
 
 ```bash
-git clone https://gitcode.com/ccxhan/genshin-custom.git ./plugins/genshin/
+git clone --depth=1 --single-branch https://gitcode.com/ccxhan/genshin-custom.git ./plugins/genshin/
 ```
 
 **Gitee（国内）**
 
 ```bash
-git clone https://gitee.com/longhengmu/genshin-custom.git ./plugins/genshin/
+git clone --depth=1 --single-branch https://gitee.com/longhengmu/genshin-custom.git ./plugins/genshin/
 ```
 
 **GitHub**
 
 ```bash
-git clone https://github.com/cchanlan/genshin-custom.git ./plugins/genshin/
+git clone --depth=1 --single-branch https://github.com/cchanlan/genshin-custom.git ./plugins/genshin/
 ```
 
 > 目录名必须是 `genshin`，宿主和其它插件按这个路径加载；三个来源选一个克隆即可，不要重复安装。
