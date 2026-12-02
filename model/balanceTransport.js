@@ -1,0 +1,161 @@
+import https from 'node:https'
+import dns from 'node:dns'
+import net from 'node:net'
+import dgram from 'node:dgram'
+import WebSocket from 'ws'
+import { UDP_BATCH, decodeBatch, createBatchSender } from './balanceUdpBatch.js'
+
+const MAX_BODY = 2 * 1024 * 1024
+const routes = new Map([
+  ['cngfdispatch.yuanshen.com/query_cur_region', ['GET', 2]],
+  ['api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie', ['GET', 1]],
+  ...['fetch', 'scan', 'query'].map(p => [`hk4e-sdk.mihoyo.com/hk4e_cn/combo/panda/qrcode/${p}`, ['POST', 1]]),
+  ['hk4e-sdk.mihoyo.com/hk4e_cn/combo/granter/login/v2/login', ['POST', 1]],
+  ...['scanQRLogin', 'confirmQRLogin'].map(p => [`passport-api.mihoyo.com/account/ma-cn-passport/app/${p}`, ['POST', 1]])
+])
+export function publicIPv4(address) {
+  if (net.isIP(address) !== 4) return false
+  const [a, b] = address.split('.').map(Number)
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && [0, 168].includes(b)) ||
+    (a === 198 && [18, 19, 51].includes(b)) || (a === 203 && b === 0))
+}
+export function apiAddress(value) {
+  const u = new URL(value)
+  if (u.protocol === 'https:') u.protocol = 'wss:'
+  if (u.protocol === 'http:') u.protocol = 'ws:'
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ||
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname)
+  if (!['ws:', 'wss:'].includes(u.protocol) || (u.protocol === 'ws:' && !local) || u.username || u.password || u.search || u.hash) throw new Error('API地址需使用HTTPS或WSS')
+  if (u.pathname === '/') u.pathname = '/v1/balance'
+  if (u.pathname !== '/v1/balance') throw new Error('API路径应为/v1/balance')
+  return u.href
+}
+export function officialRequest(message, credentials, counts) {
+  const u = new URL(message.url)
+  const key = u.hostname + u.pathname, rule = routes.get(key)
+  if (u.protocol !== 'https:' || (u.port && u.port !== '443') || u.username || u.password || u.hash || !rule || message.method !== rule[0]) throw new Error('不允许的官方请求')
+  const count = (counts.get(key) || 0) + 1
+  if (count > rule[1]) throw new Error('重复登录请求已停止')
+  counts.set(key, count)
+  const headers = {}
+  for (const [k, v] of Object.entries(message.headers || {})) {
+    if (!/^(user-agent|content-type|accept|referer|ds|x-rpc-[a-z_]+)$/i.test(k) || typeof v !== 'string' || /[\r\n]/.test(v)) continue
+    headers[k] = v
+  }
+  if (u.hostname === 'api-takumi.mihoyo.com') headers.Cookie = credentials.ck
+  if (u.hostname === 'passport-api.mihoyo.com') {
+    const e = credentials.entry
+    if (!e?.stoken || !e.mid) throw new Error('缺少本人登录凭据')
+    headers.Cookie = `stuid=${credentials.owner};stoken=${e.stoken};${e.ltoken ? `ltoken=${e.ltoken};` : ''}mid=${e.mid};`
+  }
+  const body = message.body === undefined || message.body === null ? undefined : String(message.body)
+  if (body && Buffer.byteLength(body) > 32768) throw new Error('请求过大')
+  if (Object.values(headers).some(v => typeof v !== 'string' || /[\r\n]/.test(v))) throw new Error('凭据格式不正确')
+  return { url: u, method: message.method, headers, body }
+}
+function directHttp(spec, signal) {
+  return new Promise((resolve, reject) => {
+    const request = https.request(spec.url, { method: spec.method, headers: spec.headers, agent: false, signal,
+      lookup(host, options, cb) {
+        dns.lookup(host, { family: 4 }, (err, address, family) => {
+          if (err || !publicIPv4(address)) return cb(new Error('官方地址解析失败'))
+          cb(null, options?.all ? [{ address, family }] : address, family)
+        })
+      }
+    }, response => {
+      const chunks = []; let size = 0
+      response.on('data', b => { size += b.length; if (size > MAX_BODY) request.destroy(new Error('响应过大')); else chunks.push(b) })
+      response.on('error', reject)
+      response.on('end', () => {
+        if (response.statusCode !== 200) return reject(new Error('官方请求未成功'))
+        resolve({ localAddress: response.socket.localAddress, status: response.statusCode, body: Buffer.concat(chunks).toString('base64') })
+      })
+    })
+    request.setTimeout(20000, () => request.destroy(new Error('官方请求超时')))
+    request.on('error', reject); request.end(spec.body)
+  })
+}
+export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', onStats }) {
+  return new Promise(resolve => {
+    let ws, udp, opened = false, ended = false, ready = false, phase = false
+    let binaryUdp = false, batch
+    let disconnectPacket, udpBytes = 0, totalBytes = 0, httpCount = 0
+    const counts = new Map(), abort = new AbortController()
+    const stats = { httpRequests: 0, udpSent: 0, udpReceived: 0 }
+    const finish = result => {
+      if (ended) return
+      ended = true; batch?.close(); clearTimeout(timer); abort.abort()
+      // A dropped API link must also end the temporary game connection.
+      if (udp && disconnectPacket) { try { udp.send(disconnectPacket, () => { try { udp.close() } catch {} }) } catch { try { udp.close() } catch {} } }
+      else if (udp) { try { udp.close() } catch {} }
+      if (ws) ws.terminate()
+      onStats?.({ ...stats }); resolve(result)
+    }
+    const fail = () => finish({ completed: false, message: '余额API连接或本机网络请求未完成，请稍后再试' })
+    const timer = setTimeout(() => finish({ completed: false, message: '余额读取超时，请稍后再试' }), 240000)
+    const send = message => {
+      if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('连接不可用')
+      ws.send(JSON.stringify(message))
+    }
+    try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
+    ws.on('open', () => send({ type: 'start', version: 1, transports: [UDP_BATCH], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    ws.on('error', fail); ws.on('close', () => { if (!ended) fail() })
+    ws.on('message', async (raw, isBinary) => {
+      if (ended) return
+      try {
+        totalBytes += raw.length
+        if (totalBytes > 32 * MAX_BODY) throw new Error('流量超限')
+        if (isBinary) {
+          if (!ready || !binaryUdp || !udp) throw new Error('Unexpected UDP batch')
+          for (const data of decodeBatch(raw)) {
+            udpBytes += data.length
+            if (udpBytes > 24 * MAX_BODY) throw new Error('UDP traffic limit')
+            stats.udpSent++; udp.send(data, err => { if (err) fail() })
+          }
+          return
+        }
+        const m = JSON.parse(raw.toString())
+        if (m.type === 'ready') { if (ready) throw new Error('重复就绪'); ready = true; binaryUdp = m.transport === UDP_BATCH
+          stats.udpTransport = binaryUdp ? UDP_BATCH : 'json'
+          if (binaryUdp) batch = createBatchSender(data => {
+            if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('Connection unavailable')
+            ws.send(data)
+          }, fail)
+          return }
+        if (m.type === 'result') return finish(m.result)
+        if (!ready) throw new Error('会话未就绪')
+        if (m.type === 'http') {
+          if (++httpCount > 10 || phase) throw new Error('非法请求顺序')
+          phase = true
+          const spec = officialRequest(m, { ...credentials, owner: String(owner) }, counts)
+          const r = await directHttp(spec, abort.signal)
+          stats.httpRequests++; stats.httpLocalAddress = r.localAddress
+          if (!ended) send({ type: 'httpResult', id: m.id, status: r.status, body: r.body })
+          phase = false; return
+        }
+        if (m.type === 'udpOpen') {
+          if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || m.port < 20000 || m.port > 22999) throw new Error('不允许的游戏网关')
+          opened = true; udp = dgram.createSocket('udp4')
+          udp.on('error', fail)
+          udp.on('message', data => {
+            try {
+              udpBytes += data.length; if (data.length > 4096 || udpBytes > 24 * MAX_BODY) throw new Error('UDP流量超限')
+              if (data.length === 20 && data.readUInt32BE(0) === 0x145 && data.readUInt32BE(16) === 0x14514545) {
+                disconnectPacket = Buffer.alloc(20); [0x194, data.readUInt32BE(4), data.readUInt32BE(8), 0, 0x19419494].forEach((n, i) => disconnectPacket.writeUInt32BE(n, i * 4))
+              }
+              stats.udpReceived++; if (binaryUdp) batch.push(data); else send({ type: 'udp', data: data.toString('base64') })
+            } catch { fail() }
+          })
+          udp.connect(m.port, m.host, () => { stats.udpLocalAddress = udp.address().address; try { send({ type: 'udpReady', id: m.id }) } catch { fail() } }); return
+        }
+        if (m.type === 'udp') {
+          const data = Buffer.from(m.data, 'base64'); udpBytes += data.length
+          if (!udp || data.length > 4096 || udpBytes > 24 * MAX_BODY) throw new Error('无效UDP数据')
+          stats.udpSent++; udp.send(data, err => { if (err) fail() }); return
+        }
+        throw new Error('未知API消息')
+      } catch { fail() }
+    })
+  })
+}

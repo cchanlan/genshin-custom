@@ -1,0 +1,3 @@
+# 余额API服务地址。公网使用HTTPS/WSS；留空仅查询札记。
+# 可通过锅巴设置，或在config/bot.balance.yaml中覆盖。
+apiUrl: "https://genshin.cchanlan.dpdns.org"

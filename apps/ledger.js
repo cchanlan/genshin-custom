@@ -1,5 +1,7 @@
 import plugin from "../../../lib/plugins/plugin.js"
 import Ledger from "../model/ledger.js"
+import { getLiveBalance } from "../model/liveBalance.js"
+import { ledgerView } from "../model/ledgerView.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 import fs from "node:fs"
 
@@ -51,16 +53,22 @@ export class ledger extends plugin {
     }
   }
 
-  /** #原石札记 */
+  /** 原石余额与札记；历史月份只查札记，星铁保持原查询。 */
   async ledger() {
-    let data = await new Ledger(this.e).get()
-    if (!data) return
-
-    /** 生成图片 */
-    this.reply([
-      await this.renderImg("genshin", `html/ledger/ledger-${data.game}`, data, {
-        retType: "base64",
-      }),
+    const model = new Ledger(this.e)
+    let data = await model.get()
+    if (this.e.isSr) {
+      if (!data) return
+    } else {
+      const current = /^(?:#原石|#*札记)$/.test(String(this.e.msg || '').trim())
+      const balance = current ? await getLiveBalance(this.e, this.e.uid) : null
+      if (!data && !balance?.available) return
+      if (!data) data = { ...model.screenData, uid: balance.uid, income: ledgerView(null, new Date().getMonth() + 1) }
+      data.balance = balance
+      data.showBalance = current
+    }
+    return this.reply([
+      await this.renderImg("genshin", `html/ledger/ledger-${data.game}`, data, { retType: "base64" }),
       this.button,
     ])
   }

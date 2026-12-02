@@ -1,4 +1,5 @@
 import base from "./base.js"
+import { ledgerView } from "./ledgerView.js"
 import GsCfg from "./gsCfg.js"
 import MysInfo from "./mys/mysInfo.js"
 import MysApi from "./mys/mysApi.js"
@@ -45,7 +46,9 @@ export default class Ledger extends base {
     if (!res || res.retcode !== 0) return false
 
     this.e.nowData = res.data
+    const income = this.e.isSr ? null : ledgerView(res.data, this.month)
     let data = this.dealData(res.data)
+    if (income) data.income = income
 
     this.saveLedger(this.e.uid)
 
