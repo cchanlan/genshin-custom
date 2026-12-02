@@ -107,13 +107,27 @@
 
 ## 安装
 
-到 Yunzai 根目录下执行：
+到 Yunzai 根目录下执行，三个来源任选一个（仓库内容一致，国内网络推荐 GitCode 或 Gitee）：
+
+**GitCode（国内直连较快）**
 
 ```bash
 git clone https://gitcode.com/ccxhan/genshin-custom.git ./plugins/genshin/
 ```
 
-> 目录名必须是 `genshin`，宿主和其它插件按这个路径加载。
+**Gitee（国内）**
+
+```bash
+git clone https://gitee.com/longhengmu/genshin-custom.git ./plugins/genshin/
+```
+
+**GitHub**
+
+```bash
+git clone https://github.com/cchanlan/genshin-custom.git ./plugins/genshin/
+```
+
+> 目录名必须是 `genshin`，宿主和其它插件按这个路径加载；三个来源选一个克隆即可，不要重复安装。
 
 `#星铁角色` 和 `#探险` 的部分配色依赖 [miao-plugin](https://gitee.com/yoimiya-kokomi/miao-plugin)，
 建议一并安装。
