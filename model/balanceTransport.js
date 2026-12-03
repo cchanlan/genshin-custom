@@ -153,7 +153,13 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
               stats.udpReceived++; if (binaryUdp) batch.push(data); else send({ type: 'udp', data: data.toString('base64') })
             } catch { fail() }
           })
-          udp.connect(m.port, m.host, () => { stats.udpLocalAddress = udp.address().address; try { send({ type: 'udpReady', id: m.id }) } catch { fail() } }); return
+          udp.connect(m.port, m.host, () => {
+            // Keep bursts of fragmented game replies in the local receive queue.
+            try { udp.setRecvBufferSize(4 * MAX_BODY) } catch {}
+            try { stats.udpReceiveBuffer = udp.getRecvBufferSize() } catch {}
+            stats.udpLocalAddress = udp.address().address
+            try { send({ type: 'udpReady', id: m.id }) } catch { fail() }
+          }); return
         }
         if (m.type === 'udp') {
           const data = Buffer.from(m.data, 'base64'); udpBytes += data.length
