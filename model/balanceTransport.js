@@ -4,6 +4,7 @@ import net from 'node:net'
 import dgram from 'node:dgram'
 import WebSocket from 'ws'
 import { UDP_BATCH, decodeBatch, createBatchSender } from './balanceUdpBatch.js'
+import { UDP_BROTLI, createUdpCompression } from './balanceUdpCompression.js'
 
 const MAX_BODY = 2 * 1024 * 1024
 const routes = new Map([
@@ -85,13 +86,15 @@ function directHttp(spec, signal) {
 export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', onStats }) {
   return new Promise(resolve => {
     let ws, udp, opened = false, ended = false, ready = false, phase = false
-    let binaryUdp = false, batch
+    let binaryUdp = false, batch, compression
     let disconnectPacket, udpBytes = 0, totalBytes = 0, httpCount = 0
     const counts = new Map(), abort = new AbortController()
     const stats = { httpRequests: 0, udpSent: 0, udpReceived: 0 }
     const finish = result => {
       if (ended) return
-      ended = true; batch?.close(); clearTimeout(timer); abort.abort()
+      ended = true; batch?.close()
+      if (compression) { stats.udpCompression = compression.stats(); compression.close() }
+      clearTimeout(timer); abort.abort()
       // A dropped API link must also end the temporary game connection.
       if (udp && disconnectPacket) { try { udp.send(disconnectPacket, () => { try { udp.close() } catch {} }) } catch { try { udp.close() } catch {} } }
       else if (udp) { try { udp.close() } catch {} }
@@ -105,7 +108,15 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
       ws.send(JSON.stringify(message))
     }
     try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
-    ws.on('open', () => send({ type: 'start', version: 1, transports: [UDP_BATCH], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    ws.on('open', () => send({ type: 'start', version: 1, transports: mode === 'starrail' ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    const receiveBatch = raw => {
+      for (const data of decodeBatch(raw)) {
+        if (ended) return
+        udpBytes += data.length
+        if (udpBytes > 24 * MAX_BODY) throw new Error('UDP traffic limit')
+        stats.udpSent++; udp.send(data, err => { if (err) fail() })
+      }
+    }
     ws.on('error', fail); ws.on('close', () => { if (!ended) fail() })
     ws.on('message', async (raw, isBinary) => {
       if (ended) return
@@ -114,21 +125,22 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
         if (totalBytes > 32 * MAX_BODY) throw new Error('流量超限')
         if (isBinary) {
           if (!ready || !binaryUdp || !udp) throw new Error('Unexpected UDP batch')
-          for (const data of decodeBatch(raw)) {
-            udpBytes += data.length
-            if (udpBytes > 24 * MAX_BODY) throw new Error('UDP traffic limit')
-            stats.udpSent++; udp.send(data, err => { if (err) fail() })
-          }
+          if (compression) compression.receive(raw); else receiveBatch(raw)
           return
         }
         const m = JSON.parse(raw.toString())
-        if (m.type === 'ready') { if (ready) throw new Error('重复就绪'); ready = true; binaryUdp = m.transport === UDP_BATCH
-          stats.udpTransport = binaryUdp ? UDP_BATCH : 'json'
-          if (binaryUdp) batch = createBatchSender(data => {
+        if (m.type === 'ready') {
+          const transport = m.transport ?? 'json'
+          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && mode !== 'starrail')) throw new Error('Invalid transport negotiation')
+          ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
+          const sendBinary = data => {
             if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('Connection unavailable')
             ws.send(data)
-          }, fail)
-          return }
+          }
+          if (transport === UDP_BROTLI) compression = createUdpCompression(sendBinary, receiveBatch, fail)
+          if (binaryUdp) batch = createBatchSender(data => compression ? compression.send(data) : sendBinary(data), fail)
+          return
+        }
         if (m.type === 'result') return finish(m.result)
         if (!ready) throw new Error('会话未就绪')
         if (m.type === 'http') {
