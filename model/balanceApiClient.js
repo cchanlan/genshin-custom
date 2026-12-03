@@ -3,17 +3,22 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import YAML from 'yaml'
 import { runBalanceSession } from './balanceTransport.js'
+import { validResourceBalances } from './balanceValidation.js'
 import { getBalanceConfig } from './balanceConfig.js'
 const cacheDir = path.resolve('data/genshin-balance/cache')
 const keys = ['primogems', 'mora', 'intertwined_fate', 'acquaint_fate']
 const stateKey = Symbol.for('genshin.balance.api.runtime.v1')
 const state = globalThis[stateKey] ||= { active: null, cooldown: new Map() }
 const error = message => ({ completed: false, message })
-export function validBalance(r, uid) {
-  return r?.completed === true && String(r.uid) === String(uid) && r.primary_store_snapshot_seen === true &&
-    Number.isFinite(Date.parse(r.queried_at)) && Date.parse(r.queried_at) <= Date.now() + 60000 && keys.every(k => Number.isSafeInteger(r.balances?.[k]) && r.balances[k] >= 0)
+export function validBalance(r, uid, options) {
+  return r?.primary_store_snapshot_seen === true && validResourceBalances(r, uid, keys, options)
 }
-async function cached(uid) { try { const r = JSON.parse(await fs.readFile(path.join(cacheDir, `${uid}.json`), 'utf8')); return validBalance(r, uid) ? r : null } catch { return null } }
+async function cached(uid, owner) {
+  try {
+    const r = JSON.parse(await fs.readFile(path.join(cacheDir, `${uid}.json`), 'utf8'))
+    return r.owner === owner && validBalance(r, uid) ? r : null
+  } catch { return null }
+}
 export async function queryBalance({ uid, owner, ck, device, userId, onStart }) {
   uid = String(uid); owner = String(owner); userId = String(userId)
   if (!/^[1-3]\d{8}$/.test(uid)) return error('当前余额查询仅支持原神国服官服')
@@ -25,7 +30,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart }) 
   if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return error('缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试')
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return error('当前机器人尚未配置余额API，札记仍可正常查看')
-  const old = await cached(uid)
+  const old = await cached(uid, owner)
   if (old && Date.now() - Date.parse(old.queried_at) < 3600000) return { ...old, cached: true }
   const identity = `${owner}:${uid}`
   if (state.active?.identity === identity) return state.active.promise
@@ -38,15 +43,15 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart }) 
   try { return await promise } finally { if (state.active?.promise === promise) state.active = null }
   async function run() {
     try {
-      await onStart?.()
+      if (await onStart?.() === false) return error('查询提示未发送成功，请重试')
       let fp
       try {
         const { default: LiteMysApi } = await import('../../xhh-TL/utils/mysClient.js')
         fp = await new LiteMysApi(uid, ck, { game: 'gs', device, log: false }).getData('getFp', { Getfp: true })
       } catch {}
       const result = await runBalanceSession({ apiUrl, uid, owner, device, fp, credentials: { ck, entry } })
-      if (validBalance(result, uid)) {
-        const safe = { uid: Number(uid), completed: true, balances: Object.fromEntries(keys.map(k => [k, result.balances[k]])), queried_at: result.queried_at, primary_store_snapshot_seen: true }
+      if (validBalance(result, uid, { maxAge: 300000 })) {
+        const safe = { owner, uid: Number(uid), completed: true, balances: Object.fromEntries(keys.map(k => [k, result.balances[k]])), queried_at: result.queried_at, primary_store_snapshot_seen: true }
         await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
         const target = path.join(cacheDir, `${uid}.json`), tmp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`
         await fs.writeFile(tmp, JSON.stringify(safe), { mode: 0o600 }); await fs.rename(tmp, target)

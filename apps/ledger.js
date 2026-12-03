@@ -1,5 +1,6 @@
 import plugin from "../../../lib/plugins/plugin.js"
 import Ledger from "../model/ledger.js"
+import { prepareBalanceIdentity } from "../model/balanceIdentity.js"
 import { getLiveBalance } from "../model/liveBalance.js"
 import { getLiveStarRailBalance } from "../model/liveStarRailBalance.js"
 import { ledgerView } from "../model/ledgerView.js"
@@ -58,16 +59,27 @@ export class ledger extends plugin {
   async ledger() {
     const model = new Ledger(this.e)
     const msg = String(this.e.msg || "").trim()
-    const currentSr = this.e.isSr && /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
-    const srBalance = currentSr ? await getLiveStarRailBalance(this.e) : null
-    let data = await model.get()
+    const current = this.e.isSr
+      ? /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
+      : /^(?:#原石|#*札记)$/.test(msg)
+    let requestedUid = ''
+    if (current) {
+      try { requestedUid = await prepareBalanceIdentity(this.e, this.e.isSr ? 'sr' : 'gs') } catch {}
+    }
+    // Pin one verified UID before overlapping ledger I/O and game balance I/O.
+    const [dataResult, balanceResult] = await Promise.all([
+      model.get(),
+      current ? (requestedUid ? (this.e.isSr ? getLiveStarRailBalance(this.e, requestedUid) : getLiveBalance(this.e, requestedUid)) : { available: false, message: '请先绑定当前游戏账号的本人登录凭据' }) : null,
+    ])
+    let data = dataResult, balance = balanceResult
+    if (data && balance?.available && String(data.uid) !== String(balance.uid)) {
+      balance = { available: false, message: '账号已切换，请重新查询余额' }
+    }
     if (this.e.isSr) {
-      if (!data && !currentSr) return
-      if (!data) data = { ...model.screenData, uid: srBalance?.uid || this.e.uid, income: { available: false, month: new Date().getMonth() + 1 } }
-      data.balance = currentSr ? srBalance : { available: false, message: "历史月历查询不触发游戏登录" }
+      if (!data && !current) return
+      if (!data) data = { ...model.screenData, uid: balance?.uid || requestedUid || this.e.uid, income: { available: false, month: new Date().getMonth() + 1 } }
+      data.balance = current ? balance : { available: false, message: '历史月历查询不触发游戏登录' }
     } else {
-      const current = /^(?:#原石|#*札记)$/.test(String(this.e.msg || '').trim())
-      const balance = current ? await getLiveBalance(this.e, this.e.uid) : null
       if (!data && !balance?.available) return
       if (!data) data = { ...model.screenData, uid: balance.uid, income: ledgerView(null, new Date().getMonth() + 1) }
       data.balance = balance

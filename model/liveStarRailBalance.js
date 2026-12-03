@@ -4,6 +4,7 @@ import path from "node:path"
 import NoteUser from "./mys/NoteUser.js"
 import YAML from "yaml"
 import { runBalanceSession } from "./balanceTransport.js"
+import { validResourceBalances, validStarRailCache } from "./balanceValidation.js"
 import { getBalanceConfig } from "./balanceConfig.js"
 
 const cache = globalThis[Symbol.for("genshin.starrail.balance.cache.v1")] ||= new Map()
@@ -24,14 +25,14 @@ export async function getLiveStarRailBalance(e, requestedUid) {
     uid = String(requestedUid || user.getCkUid("sr") || "")
     const binding = user.getUidData(uid, "sr")
     const mys = binding?.type === "ck" ? user.mysUsers?.[binding.ltuid] : null
-    if (!/^\d{9}$/.test(uid) || !mys?.ck || !mys.getUids("sr").map(String).includes(uid)) return unavailable("请先绑定本人星铁国服账号")
+    if (!/^[1-3]\d{8}$/.test(uid) || !mys?.ck || !mys.getUids("sr").map(String).includes(uid)) return unavailable("请先绑定本人星铁国服账号")
     identity = `${mys.ltuid}:${uid}`
     const owner = String(mys.ltuid)
     let entry
     try { entry = YAML.parse(await fs.readFile(path.resolve("plugins/xiaoyao-cvs-plugin/data/yaml", `${userId}.yaml`), "utf8"))?.[uid] } catch {}
     if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return unavailable("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
     const saved = await readCache(identity, uid)
-    if (saved && Date.now() - saved.at < 3600000) return saved.value
+    if (saved) return { ...saved.value, cached: true }
     if (active) return unavailable("当前有其他星铁余额查询正在进行，请稍后再试")
     if ((cooldown.get(identity) || 0) > Date.now()) return unavailable("上次余额查询未完成，请稍后再试")
     const { apiUrl } = getBalanceConfig()
@@ -48,8 +49,7 @@ export async function getLiveStarRailBalance(e, requestedUid) {
     const result = await runBalanceSession({ apiUrl, uid, owner, device: mys.device || "", fp, credentials: { ck: mys.ck, entry }, mode: "starrail" })
     const b = result?.balances
     const names = ["stellar_jade", "star_rail_pass", "star_rail_special_pass"]
-    if (!result?.completed || String(result.uid) !== uid || !Number.isFinite(Date.parse(result.queried_at)) ||
-      !names.every(k => Number.isSafeInteger(b?.[k]) && b[k] >= 0)) {
+    if (!validResourceBalances(result, uid, names, { maxAge: 300000 })) {
       if (result?.failure_stage) logger.warn(`[星琼余额] 私有查询失败 · ${String(result.failure_stage).replace(/[^a-z_]/gi, "")} · ${String(result.failure_code || "unknown").replace(/[^a-z0-9:_-]/gi, "")}`)
       cooldown.set(identity, Date.now() + 30000)
       return unavailable(result?.message || "星铁余额暂未读取成功，请稍后再试")
@@ -57,9 +57,9 @@ export async function getLiveStarRailBalance(e, requestedUid) {
     cooldown.delete(identity)
     const value = { available: true, cached: false, uid, nickname: String(result.nickname || ""), level: Number(result.level) || 0,
       stellarJade: format(b.stellar_jade), normalPass: format(b.star_rail_pass), specialPass: format(b.star_rail_special_pass),
-      wishes: format(Math.floor(b.stellar_jade / 160) + b.star_rail_special_pass),
+      wishes: format(Math.floor(b.stellar_jade / 160) + b.star_rail_special_pass), gemWishes: format(Math.floor(b.stellar_jade / 160)),
       timestamp: new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(result.queried_at)) }
-    const record = { at: Date.now(), value }
+    const record = { uid, identity, at: Date.parse(result.queried_at), value }
     cache.set(identity, record)
     while (cache.size > 128) cache.delete(cache.keys().next().value)
     await writeCache(identity, uid, record)
@@ -75,11 +75,11 @@ export async function getLiveStarRailBalance(e, requestedUid) {
 
 async function readCache(identity, uid) {
   let memory = cache.get(identity)
+  if (!validStarRailCache(memory, uid, identity)) memory = null
   try {
     const file = path.join(cacheDir, `${crypto.createHash("sha256").update(String(uid)).digest("hex")}.json`)
     const saved = JSON.parse(await fs.readFile(file, "utf8"))
-    if (String(saved?.uid) === String(uid) && String(saved.value?.uid) === String(uid) &&
-      saved.value?.available === true && Number.isFinite(saved.at) && (!memory || saved.at > memory.at)) {
+    if (validStarRailCache(saved, uid, identity) && (!memory || saved.at > memory.at)) {
       cache.set(identity, saved)
       memory = saved
     }

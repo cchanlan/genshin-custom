@@ -4,6 +4,7 @@ import net from 'node:net'
 import dgram from 'node:dgram'
 import WebSocket from 'ws'
 import { UDP_BATCH, decodeBatch, createBatchSender } from './balanceUdpBatch.js'
+import { UDP_EDGE_ACK, createUdpAck } from './balanceUdpAck.js'
 import { UDP_BROTLI, createUdpCompression } from './balanceUdpCompression.js'
 
 const MAX_BODY = 2 * 1024 * 1024
@@ -61,9 +62,9 @@ export function officialRequest(message, credentials, counts) {
   if (Object.values(headers).some(v => typeof v !== 'string' || /[\r\n]/.test(v))) throw new Error('凭据格式不正确')
   return { url: u, method: message.method, headers, body }
 }
-function directHttp(spec, signal) {
+function directHttp(spec, signal, agent) {
   return new Promise((resolve, reject) => {
-    const request = https.request(spec.url, { method: spec.method, headers: spec.headers, agent: false, signal,
+    const request = https.request(spec.url, { method: spec.method, headers: spec.headers, agent, signal,
       lookup(host, options, cb) {
         dns.lookup(host, { family: 4 }, (err, address, family) => {
           if (err || !publicIPv4(address)) return cb(new Error('官方地址解析失败'))
@@ -71,12 +72,13 @@ function directHttp(spec, signal) {
         })
       }
     }, response => {
+      const localAddress = response.socket?.localAddress
       const chunks = []; let size = 0
       response.on('data', b => { size += b.length; if (size > MAX_BODY) request.destroy(new Error('响应过大')); else chunks.push(b) })
       response.on('error', reject)
       response.on('end', () => {
         if (response.statusCode !== 200) return reject(new Error('官方请求未成功'))
-        resolve({ localAddress: response.socket.localAddress, status: response.statusCode, body: Buffer.concat(chunks).toString('base64') })
+        resolve({ localAddress, status: response.statusCode, body: Buffer.concat(chunks).toString('base64') })
       })
     })
     request.setTimeout(20000, () => request.destroy(new Error('官方请求超时')))
@@ -86,15 +88,17 @@ function directHttp(spec, signal) {
 export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', onStats }) {
   return new Promise(resolve => {
     let ws, udp, opened = false, ended = false, ready = false, phase = false
-    let binaryUdp = false, batch, compression
+    let binaryUdp = false, batch, compression, localAck, edgeAck = false
     let disconnectPacket, udpBytes = 0, totalBytes = 0, httpCount = 0
     const counts = new Map(), abort = new AbortController()
+    const httpAgent = new https.Agent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 })
     const stats = { httpRequests: 0, udpSent: 0, udpReceived: 0 }
     const finish = result => {
       if (ended) return
       ended = true; batch?.close()
+      if (localAck) { stats.udpLocalAck = localAck.stats(); localAck.close() }
       if (compression) { stats.udpCompression = compression.stats(); compression.close() }
-      clearTimeout(timer); abort.abort()
+      clearTimeout(timer); abort.abort(); httpAgent.destroy()
       // A dropped API link must also end the temporary game connection.
       if (udp && disconnectPacket) { try { udp.send(disconnectPacket, () => { try { udp.close() } catch {} }) } catch { try { udp.close() } catch {} } }
       else if (udp) { try { udp.close() } catch {} }
@@ -108,7 +112,7 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
       ws.send(JSON.stringify(message))
     }
     try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
-    ws.on('open', () => send({ type: 'start', version: 1, transports: mode === 'starrail' ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    ws.on('open', () => send({ type: 'start', version: 1, transports: ['starrail','balance'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
         if (ended) return
@@ -131,7 +135,9 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
         const m = JSON.parse(raw.toString())
         if (m.type === 'ready') {
           const transport = m.transport ?? 'json'
-          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && mode !== 'starrail')) throw new Error('Invalid transport negotiation')
+          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance'].includes(mode))) throw new Error('Invalid transport negotiation')
+          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance'].includes(mode)
+          stats.udpEdgeAck = edgeAck
           ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
           const sendBinary = data => {
             if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('Connection unavailable')
@@ -147,7 +153,7 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
           if (++httpCount > 10 || phase) throw new Error('非法请求顺序')
           phase = true
           const spec = officialRequest(m, { ...credentials, owner: String(owner) }, counts)
-          const r = await directHttp(spec, abort.signal)
+          const r = await directHttp(spec, abort.signal, httpAgent)
           stats.httpRequests++; stats.httpLocalAddress = r.localAddress
           if (!ended) send({ type: 'httpResult', id: m.id, status: r.status, body: r.body })
           phase = false; return
@@ -161,8 +167,13 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
               udpBytes += data.length; if (data.length > 4096 || udpBytes > 24 * MAX_BODY) throw new Error('UDP流量超限')
               if (data.length === 20 && data.readUInt32BE(0) === 0x145 && data.readUInt32BE(16) === 0x14514545) {
                 disconnectPacket = Buffer.alloc(20); [0x194, data.readUInt32BE(4), data.readUInt32BE(8), 0, 0x19419494].forEach((n, i) => disconnectPacket.writeUInt32BE(n, i * 4))
+                if (edgeAck && !localAck) {
+                  const prefix = Buffer.alloc(8); prefix.writeUInt32LE(data.readUInt32BE(4)); prefix.writeUInt32LE(data.readUInt32BE(8),4)
+                  localAck = createUdpAck(mode === 'starrail' ? 28 : 32, prefix, packet => { stats.udpSent++; udp.send(packet, error => { if (error) fail() }) })
+                }
               }
               stats.udpReceived++; if (binaryUdp) batch.push(data); else send({ type: 'udp', data: data.toString('base64') })
+              localAck?.receive(data)
             } catch { fail() }
           })
           udp.connect(m.port, m.host, () => {
