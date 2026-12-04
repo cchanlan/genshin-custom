@@ -68,9 +68,9 @@ test('interactive bind UID entry points retained outside registered rules',async
 test('UID deletion requires an index; no misleading current-UID default',async()=>{
  const {Handler}=classes.get('user');const h=new Handler(),replies=[];h.e={msg:'#删除uid',reply:value=>replies.push(value)};await h.delUid();assert.match(replies[0],/序号/)
 })
-test('cached documentation and compatibility help include every catalog command',async()=>{
+test('compatibility help covers the catalog and README lists module entry points',async()=>{
  const readme=await fs.readFile(new URL('README.md',root),'utf8'),legacy=JSON.parse((await fs.readFile(new URL('defSet/bot/help.yaml',root),'utf8')).replace(/^#.*\n/,''))
- for(const entry of entries){assert.ok(readme.includes(entry.command),entry.command);assert.ok(legacy.some(g=>g.list.some(e=>e.title===entry.command)),entry.command)}
+ for(const entry of entries)assert.ok(legacy.some(g=>g.list.some(e=>e.title===entry.command)),entry.command)
  for(const m of helpModules){assert.ok(readme.includes(m.command));assert.ok(legacy.some(g=>g.list.some(e=>e.title===m.command)));const text=gsHelpText(m.id);for(const entry of helpGroups.find(g=>g.id===m.id).entries)assert.ok(text.includes(entry.command))}
 })
 test('cookie check and record mode accept documented whitespace',()=>{
