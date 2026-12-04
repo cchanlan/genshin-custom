@@ -1,66 +1,413 @@
-- group: 原神查询指令
-  list:
-    - icon: role
-      title: '#角色 #探索 #角色卡片'
-      desc: '原神角色数据，更多角色请用#查询'
-    - icon: paimon
-      title: '#刻晴 #刻晴卡片 #戳一戳'
-      desc: 你的原神角色数据
-    - icon: abyss
-      title: '#深渊 #深渊12层'
-      desc: 深渊数据，打完请2小时后查询
-    - icon: weapon
-      title: '#五星 #武器 #今日素材'
-      desc: 你的原神角色数据
-    - icon: team
-      title: 五星列表、练度统计
-      desc: 你的原神角色数据
-    - icon: 树脂
-      title: 体力、体力帮助
-      desc: 查询体力，需要绑定cookie
-    - icon: ledger
-      title: '#原石 #原石统计'
-      desc: 余额需扫码登录；查询会使在线游戏下线
-    - icon: 打卡
-      title: '#删除cookie'
-      desc: 删除米游社cookie
-    - icon: 统计
-      title: '#角色养成'
-      desc: 计算角色养成消耗素材
-    - icon: 绑定账号
-      title: '#绑定uid #uid'
-      desc: 绑定查看游戏uid
-- group: 星铁查询指令
-  list:
-    - icon: ledger
-      title: '*星琼 #星琼 *星琼统计'
-      desc: 查询当前星琼与开拓月历；查余额可能使在线游戏下线
-    - icon: role
-      title: "*探索 #星铁探索"
-      desc: "战利品开启详情、成就分类进度"
-- group: 其他查询指令
-  list:
-    - icon: 原石
-      title: 抽卡记录 记录帮助
-      desc: 统计游戏抽卡数据
-    - icon: 星辉
-      title: 角色统计 武器统计
-      desc: 按卡池统计抽卡数据
-    - icon: excel
-      title: 导出记录、导入记录
-      desc: 导出导入json抽卡记录
-    - icon: 纠缠之缘
-      title: 十连 十连2 定轨 十连武器 
-      desc: 真实模拟抽卡
-    - icon: 浮世
-      title: '刻晴突破、素材、攻略'
-      desc: 角色突破、素材、攻略图
-    - icon: 米游社
-      title: '#公告 #资讯 #公告列表'
-      desc: '原神米游社公告资讯'
-    - icon: 史莱姆
-      title: '#添加哈哈 #删除哈哈'
-      desc: 添加消息，回复哈哈触发
-    - icon: 问号
-      title: '#消息列表 #消息哈哈'
-      desc: 查看、搜索添加的消息
+# 主帮助与子帮助由 #原神帮助 进入，与 model/gsHelp.js / gsHelpCatalog.js 同步。
+[
+  {
+    "group": "Genshin模块导航",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#原神帮助",
+        "desc": "查看模块目录"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神日常",
+        "desc": "查看日常模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神账号",
+        "desc": "查看账号模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神角色",
+        "desc": "查看角色模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神养成指南",
+        "desc": "查看养成模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神记录",
+        "desc": "查看记录模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神资讯指南",
+        "desc": "查看资讯模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神玩法",
+        "desc": "查看玩法模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神账单",
+        "desc": "查看账单模块指令"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神管理",
+        "desc": "查看管理模块指令"
+      }
+    ]
+  },
+  {
+    "group": "日常 · 树脂与奖励",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#体力 / #星铁体力",
+        "desc": "查看原神树脂或星铁开拓力与实时便笺"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原石 / *星琼",
+        "desc": "本人余额与当月札记；指定月份只查月历"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原石统计 / *星琼统计",
+        "desc": "查看已保存的年度收入统计"
+      },
+      {
+        "icon": "ledger",
+        "title": "#去年原石统计 / *今年星琼统计",
+        "desc": "按去年、今年或指定年份查看收入"
+      }
+    ]
+  },
+  {
+    "group": "账号 · UID与登录",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#绑定uid你的UID",
+        "desc": "绑定当前游戏UID；只绑UID不等于已登录"
+      },
+      {
+        "icon": "ledger",
+        "title": "#uid / #uid2",
+        "desc": "显示UID列表，或按序号选择账号"
+      },
+      {
+        "icon": "ledger",
+        "title": "#删除uid2 / #解绑uid2",
+        "desc": "按 #uid 列表序号解绑UID，序号必须填写"
+      },
+      {
+        "icon": "ledger",
+        "title": "#绑定Cookie",
+        "desc": "按提示私聊发送本人米游社Cookie完成绑定；私聊"
+      },
+      {
+        "icon": "ledger",
+        "title": "#我的ck",
+        "desc": "私聊查看当前绑定的本人Cookie；私聊"
+      },
+      {
+        "icon": "ledger",
+        "title": "#删除Cookie",
+        "desc": "删除当前游戏对应的Cookie绑定"
+      },
+      {
+        "icon": "ledger",
+        "title": "#检查ck状态 / #我的ck状态",
+        "desc": "检查Cookie绑定状态"
+      },
+      {
+        "icon": "ledger",
+        "title": "#Cookie代码",
+        "desc": "获取浏览器Cookie提取代码"
+      },
+      {
+        "icon": "ledger",
+        "title": "#绑定用户",
+        "desc": "按回复流程关联主账号与子账号"
+      },
+      {
+        "icon": "ledger",
+        "title": "#解除绑定子用户",
+        "desc": "解除已关联的主账号或子账号，需写明“主 / 子”"
+      }
+    ]
+  },
+  {
+    "group": "角色 · 探索与挑战",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#角色卡片",
+        "desc": "查看原神角色卡片"
+      },
+      {
+        "icon": "ledger",
+        "title": "#星铁角色列表",
+        "desc": "查看星铁角色、等级、星魂、光锥与遗器"
+      },
+      {
+        "icon": "ledger",
+        "title": "#武器 / #五星武器",
+        "desc": "查看武器持有与培养情况"
+      },
+      {
+        "icon": "ledger",
+        "title": "#探索 / #探险",
+        "desc": "查看地区探索、宝箱、神瞳、供奉等"
+      },
+      {
+        "icon": "ledger",
+        "title": "*探索 / #星铁探索",
+        "desc": "查看星铁各世界探索与累计战利品"
+      },
+      {
+        "icon": "ledger",
+        "title": "#深渊 / #上期深渊",
+        "desc": "查看深境螺旋记录与指定期数"
+      },
+      {
+        "icon": "ledger",
+        "title": "#深渊十二层 / #上期深渊12层",
+        "desc": "查看第9～12层详细记录"
+      },
+      {
+        "icon": "ledger",
+        "title": "#剧诗 / #幻想真境剧诗",
+        "desc": "查看幻想真境剧诗战绩"
+      },
+      {
+        "icon": "ledger",
+        "title": "#绝区零体力",
+        "desc": "查看绝区零体力便笺"
+      },
+      {
+        "icon": "ledger",
+        "title": "#绝区零邦布",
+        "desc": "查看邦布持有情况"
+      }
+    ]
+  },
+  {
+    "group": "养成 · 材料与攻略",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#刻晴突破 / #刻晴素材",
+        "desc": "查询角色或武器培养材料"
+      },
+      {
+        "icon": "ledger",
+        "title": "#刻晴养成81 90 9 9 9",
+        "desc": "计算角色、武器与天赋目标等级所需材料"
+      },
+      {
+        "icon": "ledger",
+        "title": "#星铁克拉拉养成75 80 6 9 9 9",
+        "desc": "星铁参数：角色 / 光锥 / 普攻 / 战技 / 终结技 / 天赋"
+      },
+      {
+        "icon": "ledger",
+        "title": "#尘歌壶模数12345678901",
+        "desc": "查询10～15位摹本模数的材料需求"
+      },
+      {
+        "icon": "ledger",
+        "title": "#刻晴攻略 / #刻晴攻略4",
+        "desc": "查询角色攻略；数字1～7选择来源"
+      },
+      {
+        "icon": "ledger",
+        "title": "#设置默认攻略4",
+        "desc": "切换默认攻略来源（1～7）"
+      },
+      {
+        "icon": "ledger",
+        "title": "#刻晴别名",
+        "desc": "查看角色已有昵称与别名"
+      },
+      {
+        "icon": "ledger",
+        "title": "#设置刻晴别名",
+        "desc": "发送后按提示输入新别名，多项用空格分隔；按配置授权"
+      },
+      {
+        "icon": "ledger",
+        "title": "#删除别名昵称",
+        "desc": "删除已配置的别名；按配置授权"
+      }
+    ]
+  },
+  {
+    "group": "记录 · 祈愿与跃迁",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#角色记录 / #武器记录",
+        "desc": "查看指定卡池的抽卡记录或分析"
+      },
+      {
+        "icon": "ledger",
+        "title": "#角色联动记录 / #光锥联动记录",
+        "desc": "查看联动池记录；“全部”前缀查看完整记录"
+      },
+      {
+        "icon": "ledger",
+        "title": "#角色池统计 / #武器池统计",
+        "desc": "按卡池汇总抽卡数据"
+      },
+      {
+        "icon": "ledger",
+        "title": "#导入记录",
+        "desc": "发送后上传JSON记录文件，或提供文件链接；建议私聊"
+      },
+      {
+        "icon": "ledger",
+        "title": "#导出记录v4",
+        "desc": "导出UIGF记录；默认v4，也支持v2；建议私聊"
+      },
+      {
+        "icon": "ledger",
+        "title": "#设置全量更新抽卡记录开",
+        "desc": "切换记录全量获取方式"
+      },
+      {
+        "icon": "ledger",
+        "title": "私聊发送抽卡记录链接",
+        "desc": "识别含authkey的本人记录链接并导入；链接识别"
+      }
+    ]
+  },
+  {
+    "group": "资讯 · 公告与兑换",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#公告 / #资讯 / #活动",
+        "desc": "查看最新列表，后加编号查看内容"
+      },
+      {
+        "icon": "ledger",
+        "title": "#米游社七七 / #mys七七",
+        "desc": "搜索米游社帖子"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原石预估 / #星琼盘点",
+        "desc": "查看版本资源预估与盘点"
+      },
+      {
+        "icon": "ledger",
+        "title": "#开启公告推送 / #关闭资讯推送",
+        "desc": "设置本群的公告或资讯推送；群管理"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神开启到期活动预警推送",
+        "desc": "设置到期活动提醒；群管理"
+      },
+      {
+        "icon": "ledger",
+        "title": "#兑换码 / #星铁前瞻兑换码",
+        "desc": "获取对应游戏兑换码"
+      },
+      {
+        "icon": "ledger",
+        "title": "#兑换码使用 兑换码",
+        "desc": "向本人当前UID使用指定兑换码"
+      }
+    ]
+  },
+  {
+    "group": "玩法 · 七圣与留影",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#十连 / #十连武器 / #十连常驻",
+        "desc": "模拟抽卡；单抽可用 #单抽"
+      },
+      {
+        "icon": "ledger",
+        "title": "#定轨",
+        "desc": "切换模拟武器池定轨；重复发送切换下一把或取消"
+      },
+      {
+        "icon": "ledger",
+        "title": "#七圣查询卡组列表",
+        "desc": "查看牌组列表，后加序号查看牌组"
+      },
+      {
+        "icon": "ledger",
+        "title": "#七圣查询角色牌",
+        "desc": "查看七圣角色或行动牌列表"
+      },
+      {
+        "icon": "ledger",
+        "title": "#留影 / #生日卡",
+        "desc": "领取角色生日留影"
+      }
+    ]
+  },
+  {
+    "group": "账单 · 充值与消费",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#充值记录 / #消费统计",
+        "desc": "查看当前UID已保存的充值与消费数据"
+      },
+      {
+        "icon": "ledger",
+        "title": "#更新充值统计",
+        "desc": "使用已保存的查询凭据刷新账单"
+      },
+      {
+        "icon": "ledger",
+        "title": "私聊发送游戏账单查询链接",
+        "desc": "识别米游社反馈、账单或用户中心查询链接；链接识别"
+      }
+    ]
+  },
+  {
+    "group": "管理 · 机器人主人",
+    "list": [
+      {
+        "icon": "ledger",
+        "title": "#原石任务 / #星琼任务",
+        "desc": "保存已绑定账号的札记或开拓月历数据；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#原神推送公告 / #星铁推送资讯",
+        "desc": "手动触发游戏公告或资讯推送；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#配置ck",
+        "desc": "配置公共查询Cookie；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#使用用户ck / #使用全部ck",
+        "desc": "将用户Cookie纳入公共查询池；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#用户统计",
+        "desc": "查看用户绑定数量等统计；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#刷新用户缓存",
+        "desc": "刷新或重置用户缓存、统计、Cookie数据；仅主人"
+      },
+      {
+        "icon": "ledger",
+        "title": "#删除失效ck",
+        "desc": "清理无效绑定用户或Cookie；仅主人"
+      }
+    ]
+  }
+]

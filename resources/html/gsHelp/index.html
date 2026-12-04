@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="stylesheet" href="{{_res_path}}html/gsHelp/index.css"></head><body>
+<main id="container" class="guide {{mode}}">
+ <section class="hero">
+  <div class="orbit"></div><img class="character" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+  <header><span>GENSHIN IMPACT <i>✦</i> 冒险手册</span><span>{{if mode === 'main'}}TRAVELER'S GUIDE{{else}}MODULE {{selected.number}}{{/if}}</span></header>
+  <div class="hero-copy"><div class="eyebrow">{{if mode === 'main'}}A NEW JOURNEY AWAITS{{else}}GENSHIN · {{selected.key}}{{/if}}</div><h1>{{title}}</h1><div class="title-rule"><i></i><span>✧</span></div><p>{{subtitle}}</p></div>
+  <div class="character-caption">芙宁娜 <span>FURINA</span></div>
+ </section>
+ {{if mode === 'main'}}
+ <section class="navigation">
+  <div class="section-intro"><h2>想从哪里开始？</h2></div>
+  <div class="modules">{{each modules item}}<article class="module-link {{item.tone}}">
+   <div class="module-top"><img src="{{_res_path}}img/icon/{{item.icon}}.png" alt="{{item.key}}"><h3>{{item.key}}</h3><span>{{item.number}}</span></div>
+   <p>{{item.description}}</p><div class="module-command">{{item.command}}<span>›</span></div>
+  </article>{{/each}}</div>
+ </section>
+ {{else}}
+ <section class="details {{selected.tone}}">
+  <div class="detail-intro"><span>{{selected.key}}指令</span><span>把示例参数换成自己的值</span></div>
+  {{each groups group}}<div class="entries">{{each group.entries entry}}<article class="entry">
+   <div class="command-row"><h3>{{entry.command}}</h3>{{if entry.tag}}<span class="tag">{{entry.tag}}</span>{{/if}}</div>
+   <p class="description">{{entry.description}}</p>{{if entry.aliases}}<p class="aliases">{{entry.aliases}}</p>{{/if}}
+  </article>{{/each}}</div>{{/each}}
+  {{if tips.length}}<div class="tips">{{each tips tip}}<p>{{tip}}</p>{{/each}}</div>{{/if}}
+  <div class="back"><span>‹ 返回模块目录</span><span>#原神帮助</span></div>
+ </section>
+ {{/if}}
+ <footer><span>✦ 愿此行，终抵群星。</span><span>Genshin</span></footer>
+</main></body></html>

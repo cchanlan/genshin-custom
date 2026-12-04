@@ -27,7 +27,7 @@ export class takeBirthdayPhoto extends plugin {
       e.reply(
         [
           "请先绑定ck再使用本功能哦~",
-          segment.button([{ text: "Cookie帮助", callback: "#Cookie帮助" }]),
+          segment.button([{ text: "原神账号", callback: "#原神账号" }]),
         ],
         true,
       )

@@ -6,7 +6,7 @@ import MysUser from "./MysUser.js"
 import DailyCache from "./DailyCache.js"
 
 export default class MysInfo {
-  static tips = "请先#绑定Cookie\n发送【Cookie帮助】查看配置教程"
+  static tips = "请先#绑定Cookie\n发送【#原神账号】查看绑定说明"
 
   constructor(e) {
     if (e) {
@@ -164,7 +164,7 @@ export default class MysInfo {
     if (!selfUser.hasCk) {
       if (e.noTips !== true) {
         e.reply(
-          ["尚未绑定Cookie", segment.button([{ text: "Cookie帮助", callback: "#Cookie帮助" }])],
+          ["尚未绑定Cookie", segment.button([{ text: "原神账号", callback: "#原神账号" }])],
           false,
           { at: selfUser.qq },
         )
@@ -357,7 +357,7 @@ export default class MysInfo {
     if (!this.ckInfo.ck) {
       this.e.reply([
         "暂无可用CK，请绑定更多用户或设置公共ck..",
-        segment.button([{ text: "Cookie帮助", callback: "#Cookie帮助" }]),
+        segment.button([{ text: "原神账号", callback: "#原神账号" }]),
       ])
     }
 

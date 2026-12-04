@@ -31,10 +31,6 @@ export class strategy extends plugin {
           fnc: "strategy",
         },
         {
-          reg: "^#?攻略(说明|帮助)?$",
-          fnc: "strategy_help",
-        },
-        {
           reg: "^#?设置默认攻略([1-7])?$",
           fnc: "strategy_setting",
         },
@@ -130,13 +126,6 @@ export class strategy extends plugin {
     }
   }
 
-  /** #攻略帮助 */
-  async strategy_help() {
-    await this.e.reply(
-      "攻略帮助:\n#心海攻略[1234567]\n#更新早柚攻略[1234567]\n#设置默认攻略[1234567]\n示例: 心海攻略4\n\n攻略来源:\n1——西风驿站\n2——原神观测枢\n3——派蒙喵喵屋\n4——OH是姜姜呀\n5——曉K\n6——坤易\n7——婧枫赛赛(角色配队一图流)",
-    )
-  }
-
   /** #设置默认攻略1 */
   async strategy_setting() {
     let match = /^#?设置默认攻略([1-7])?$/.exec(this.e.msg)
@@ -197,8 +186,8 @@ export class strategy extends plugin {
 
     if (!url) {
       this.e.reply([
-        `暂无${name}攻略（${this.source[group - 1]}）\n请尝试其他的攻略来源查询\n#攻略帮助，查看说明`,
-        segment.button([{ text: "攻略帮助", callback: "#攻略帮助" }]),
+        `暂无${name}攻略（${this.source[group - 1]}）\n请尝试其他的攻略来源查询\n#原神养成指南，查看说明`,
+        segment.button([{ text: "原神养成指南", callback: "#原神养成指南" }]),
       ])
       return false
     }

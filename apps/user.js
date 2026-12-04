@@ -12,10 +12,6 @@ export class user extends plugin {
       priority: 300,
       rule: [
         {
-          reg: "^#?(体力|[Cc](oo)?[Kk](ie)?)帮助",
-          fnc: "ckHelp",
-        },
-        {
           reg: "^#[Cc](oo)?[Kk](ie)?代码$",
           fnc: "ckCode",
         },
@@ -50,7 +46,7 @@ export class user extends plugin {
           fnc: "showUid",
         },
         {
-          reg: /^#\\s*(检查|我的)*c(oo)?k(ie)?(状态)*$/i,
+          reg: /^#\s*(检查|我的)*c(oo)?k(ie)?(状态)*$/i,
           fnc: "checkCkStatus",
         },
         {
@@ -155,12 +151,6 @@ export class user extends plugin {
   /** #ck代码 */
   async ckCode() {
     await this.reply("javascript:(()=>{prompt('',document.cookie)})();")
-  }
-
-  /** ck帮助 */
-  async ckHelp() {
-    let set = gsCfg.getConfig("mys", "set")
-    await this.reply(`Cookie绑定配置教程：${set.cookieDoc}\n获取Cookie后【私聊发送】进行绑定`)
   }
 
   /** 绑定ck */

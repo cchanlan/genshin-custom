@@ -463,7 +463,7 @@ export default class GachaLog extends base {
       logData.push(data)
     }
     if (logData.length === 0) {
-      this.e.reply(`暂无抽卡记录\n${this.e?.isSr ? "*" : "#"}记录帮助，查看配置说明`, false, {
+      this.e.reply(`暂无抽卡记录\n#原神记录，查看配置说明`, false, {
         at: true,
       })
       return true
@@ -556,7 +556,7 @@ export default class GachaLog extends base {
     }
     if (!fs.existsSync(this.path + String(this.uid))) {
       this.e.reply(
-        `当前UID（${this.uid}）暂无抽卡记录\n${this.e.isSr ? "*" : "#"}记录帮助，查看配置说明`,
+        `当前UID（${this.uid}）暂无抽卡记录\n#原神记录，查看配置说明`,
         false, { at: true },
       )
       return false

@@ -566,7 +566,7 @@ export default class User extends base {
   async myCk() {
     let user = await this.user()
     if (!user.hasCk) {
-      this.e.reply(["当前尚未绑定Cookie", segment.button([{ text: "帮助", input: "#Cookie帮助" }])])
+      this.e.reply(["当前尚未绑定Cookie", segment.button([{ text: "帮助", input: "#原神账号" }])])
     }
     let mys = user.getMysUser(this.e)
     if (mys) {
