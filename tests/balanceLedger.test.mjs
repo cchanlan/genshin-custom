@@ -1,25 +1,171 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
-const source=await fs.readFile(new URL('../apps/ledger.js',import.meta.url),'utf8')
-const start=source.indexOf('  async ledger() {'),end=source.indexOf('  /** 原石任务 */',start)
-const method=source.slice(start,end)
-for(const sr of [false,true])test('parallel ledger '+(sr?'SR':'GS')+' pins one identity',async()=>{
- let release,started=0,rendered
- const gate=new Promise(r=>release=r)
- const begin=()=>{if(++started===2)release()}
- class Ledger{constructor(e){this.e=e;this.screenData={game:sr?'sr':'gs'}}async get(){assert.equal(this.e.uid,'100780664');begin();await gate;return {uid:'100780664',game:sr?'sr':'gs'}}}
- const prepare=async e=>{e.uid='100780664';return e.uid}
- const get=async(e,uid)=>{assert.equal(uid,'100780664');begin();await gate;return {available:true,uid}}
- const make=new Function('Ledger','prepareBalanceIdentity','getLiveStarRailBalance','getLiveBalance','ledgerView','return class {'+method+'}')
- const Handler=make(Ledger,prepare,get,get,()=>({})),h=new Handler();h.e={msg:sr?'*星琼':'#原石',isSr:sr};h.renderImg=async(a,b,d)=>{rendered=d;return 'image'};h.reply=x=>x;await h.ledger();assert.equal(started,2);assert.equal(rendered.uid,rendered.balance.uid)
-})
-test('history never starts a game session',async()=>{
- class Ledger{constructor(){this.screenData={}}async get(){return {uid:'100780664',game:'sr'}}}
- const stop=()=>assert.fail('historical query triggered balance')
- const H=new Function('Ledger','prepareBalanceIdentity','getLiveStarRailBalance','getLiveBalance','ledgerView','return class {'+method+'}')(Ledger,stop,stop,stop,()=>({}));const h=new H();h.e={msg:'*星琼11月',isSr:true};h.renderImg=async()=>'';h.reply=x=>x;await h.ledger()
-})
-test('mismatched result UID is not rendered as available',async()=>{
- let rendered;class Ledger{constructor(){this.screenData={}}async get(){return {uid:'100780664',game:'sr'}}}
- const H=new Function('Ledger','prepareBalanceIdentity','getLiveStarRailBalance','getLiveBalance','ledgerView','return class {'+method+'}')(Ledger,async()=> '100780664',async()=>({available:true,uid:'107166631'}),()=>{},()=>({}));const h=new H();h.e={msg:'*星琼',isSr:true};h.renderImg=async(a,b,d)=>{rendered=d;return ''};h.reply=x=>x;await h.ledger();assert.equal(rendered.balance.available,false)
+
+// Exercise the real handlers and identity policy with only account storage, API and rendering isolated.
+const source = await fs.readFile(new URL('../apps/ledger.js', import.meta.url), 'utf8')
+const identitySource = await fs.readFile(new URL('../model/balanceIdentity.js', import.meta.url), 'utf8')
+const identityFactory = new Function('NoteUser', identitySource.replace(/^import .*\r?\n/gm, '').replace(/export /g, '') + '\nreturn { balanceIdentity, prepareBalanceIdentity }')
+const { balanceIdentity, prepareBalanceIdentity } = identityFactory({ create: async e => {
+  if (e.lookupFails) throw Error('account database unavailable')
+  return e.bindingUser
+} })
+globalThis.segment = { button: value => ({ type: 'button', value }) }
+globalThis.logger = { warn() {} }
+const uid = '100000001', otherUid = '100000002'
+function account(game, kind = 'valid') {
+  const chosen = kind === 'no_uid' || kind === 'other_game' ? '' : uid
+  const mys = { ltuid: '7', ck: kind === 'empty_ck' ? '  ' : 'test-cookie', getUids: g => g === game && kind !== 'uid_mismatch' ? [uid] : [otherUid] }
+  return {
+    qq: '42',
+    getUid: g => g === game ? chosen : otherUid,
+    getCkUid: () => assert.fail('must not fall back to another CK UID'),
+    getUidData: (u, g) => u === uid && g === game ? { type: kind === 'uid_only' || kind === 'other_ck' ? 'reg' : 'ck', ltuid: kind === 'owner_mismatch' ? '8' : '7' } : undefined,
+    mysUsers: kind === 'no_ck' ? {} : { 7: mys, 8: mys },
+  }
+}
+function harness(game, { kind = 'valid', method = 'ledger', history = false, data, balance, prepare = prepareBalanceIdentity, at, lookupFails = false, beforeRead, beforeBalance } = {}) {
+  const state = { reads: 0, logins: 0, renders: [], replies: [] }
+  class Ledger {
+    constructor(e) { this.e = e; if (e.msg.includes('星琼')) e.isSr = true; this.screenData = { game } }
+    async read() {
+      state.reads++
+      if (beforeRead) await beforeRead(this.e)
+      return data === undefined ? { uid, game } : data && { ...data }
+    }
+    get() { return this.read() }
+    ledgerCount() { return this.read() }
+    ledgerCountHistory() { return this.read() }
+  }
+  const query = async (e, requestedUid) => {
+    state.logins++
+    assert.equal(requestedUid, uid)
+    assert.equal(e.uid, uid)
+    if (beforeBalance) await beforeBalance(e)
+    return balance === undefined ? { available: true, uid } : { ...balance }
+  }
+  const Handler = new Function('plugin', 'Ledger', 'prepareBalanceIdentity', 'getLiveStarRailBalance', 'getLiveBalance', 'ledgerView',
+    source.slice(source.indexOf('export class')).replace('export class', 'return class'))(class {}, Ledger, prepare, query, query, () => ({ available: false }))
+  const h = new Handler()
+  let msg = game === 'sr' ? '*星琼' : '#原石'
+  if (method === 'ledgerCount') msg += '统计'
+  else if (method === 'ledgerCountHistory') msg = game === 'sr' ? '*去年星琼统计' : '#去年原石统计'
+  else if (history) msg += '11月'
+  h.e = { user_id: '42', msg, isSr: game === 'sr', at, lookupFails, bindingUser: account(game, kind) }
+  h.reply = async value => { state.replies.push(value); return true }
+  h.e.reply = h.reply
+  h.renderImg = async (plugin, template, value) => { state.renders.push(value); return 'image' }
+  return { h, state, run: () => h[method]() }
+}
+for (const game of ['gs', 'sr']) {
+  for (const kind of ['no_uid', 'uid_only', 'other_game', 'other_ck', 'no_ck', 'empty_ck', 'uid_mismatch', 'owner_mismatch']) {
+    test(game + ' identity rejects ' + kind, () => {
+      const result = balanceIdentity(account(game, kind), { user_id: '42' }, game)
+      assert.equal(result.uid, undefined)
+      assert.match(result.message, /绑定|扫码登录/)
+    })
+  }
+  test(game + ' pins the current game and ignores an inherited UID', async () => {
+    const e = { user_id: '42', uid: otherUid, mysSelfUid: true, bindingUser: account(game) }
+    assert.deepEqual(await prepareBalanceIdentity(e, game), { uid })
+    assert.equal(e.uid, uid)
+    assert.equal(e.game, game)
+    assert.equal(e.mysSelfUid, true)
+  })
+  test(game + ' preserves authorized main/sub account linking', async () => {
+    const e = { user_id: '99', bindingUser: account(game) }
+    assert.equal((await prepareBalanceIdentity(e, game)).uid, uid)
+  })
+  for (const route of [{ method: 'ledger' }, { method: 'ledger', history: true }, { method: 'ledgerCount' }, { method: 'ledgerCountHistory' }]) {
+    const label = route.method + (route.history ? ' history' : '')
+    for (const kind of ['no_uid', 'uid_only', 'other_ck']) {
+      test(game + ' ' + label + ' stops ' + kind + ' before any data or render', async () => {
+        const { run, state } = harness(game, { ...route, kind })
+        await run()
+        assert.equal(state.reads, 0)
+        assert.equal(state.logins, 0)
+        assert.equal(state.renders.length, 0)
+        assert.equal(state.replies.length, 1)
+        assert.match(state.replies[0], /#扫码登录/)
+        if (kind === 'no_uid') assert.ok(state.replies[0].includes(game === 'sr' ? '#星铁绑定uid' : '#绑定uid'))
+        else assert.match(state.replies[0], /本人CK/)
+      })
+    }
+    test(game + ' ' + label + ' supports a verified account', async () => {
+      const { run, state } = harness(game, route)
+      await run()
+      assert.equal(state.reads, 1)
+      assert.equal(state.logins, route.method === 'ledger' && !route.history ? 1 : 0)
+      assert.equal(state.renders.length, 1)
+      assert.equal(state.renders[0].uid, uid)
+    })
+    test(game + ' ' + label + ' cannot query another sender by mention', async () => {
+      const { run, state } = harness(game, { ...route, at: '43' })
+      await run()
+      assert.equal(state.reads + state.logins + state.renders.length, 0)
+      assert.match(state.replies[0], /本人绑定/)
+    })
+  }
+  test(game + ' lookup failure stops both paths', async () => {
+    const { run, state } = harness(game, { lookupFails: true })
+    await run()
+    assert.equal(state.reads + state.logins + state.renders.length, 0)
+    assert.equal(state.replies.length, 1)
+    assert.match(state.replies[0], /稍后重试/)
+  })
+  test(game + ' a self mention is allowed', async () => {
+    const { run, state } = harness(game, { at: 42 })
+    await run()
+    assert.equal(state.renders.length, 1)
+  })
+  test(game + ' ledger and balance stay parallel after authorization', { timeout: 2000 }, async () => {
+    let release, started = 0
+    const gate = new Promise(resolve => { release = resolve })
+    const begin = async e => { assert.equal(e.uid, uid); if (++started === 2) release(); await gate }
+    const { run, state } = harness(game, { beforeRead: begin, beforeBalance: begin })
+    await run()
+    assert.equal(started, 2)
+    assert.equal(state.renders.length, 1)
+  })
+  test(game + ' failed ledger and balance produce text without a placeholder image', async () => {
+    const { run, state } = harness(game, { data: false, balance: { available: false, message: '请扫码登录' } })
+    await run()
+    assert.equal(state.renders.length, 0)
+    assert.deepEqual(state.replies, ['请扫码登录'])
+  })
+  test(game + ' successful balance can render when ledger is unavailable', async () => {
+    const { run, state } = harness(game, { data: false })
+    await run()
+    assert.equal(state.renders.length, 1)
+    assert.equal(state.renders[0].uid, uid)
+    assert.equal(state.renders[0].balance.available, true)
+  })
+  test(game + ' successful ledger remains available without a balance session', async () => {
+    const { run, state } = harness(game, { balance: { available: false, message: '缺少本人登录凭据' } })
+    await run()
+    assert.equal(state.renders.length, 1)
+    assert.equal(state.renders[0].balance.available, false)
+  })
+  test(game + ' mismatched balance is discarded', async () => {
+    const { run, state } = harness(game, { balance: { available: true, uid: otherUid } })
+    await run()
+    assert.equal(state.renders[0].uid, uid)
+    assert.equal(state.renders[0].balance.available, false)
+  })
+  test(game + ' mismatched ledger is discarded even when both responses match each other', async () => {
+    const { run, state } = harness(game, { data: { uid: otherUid, game }, balance: { available: true, uid: otherUid } })
+    await run()
+    assert.equal(state.renders.length, 0)
+    assert.match(state.replies[0], /账号已切换/)
+  })
+  for (const method of ['ledgerCount', 'ledgerCountHistory']) test(game + ' ' + method + ' discards mismatched saved data', async () => {
+    const { run, state } = harness(game, { method, data: { uid: otherUid, game } })
+    await run()
+    assert.equal(state.renders.length, 0)
+    assert.match(state.replies[0], /账号已切换/)
+  })
+}
+test('missing sender does not load an account or use a supplied UID', async () => {
+  const e = { uid, bindingUser: account('gs'), mysSelfUid: true }
+  assert.equal((await prepareBalanceIdentity(e, 'gs')).uid, undefined)
 })

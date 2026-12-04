@@ -55,38 +55,55 @@ export class ledger extends plugin {
     }
   }
 
+  async checkLedgerIdentity() {
+    let identity
+    try {
+      identity = await prepareBalanceIdentity(this.e, this.e.isSr ? 'sr' : 'gs')
+    } catch {
+      logger.warn('[札记查询] 本人绑定信息校验失败，已停止查询')
+    }
+    if (!identity?.uid) {
+      await this.reply(identity?.message || '暂时无法读取本人绑定信息，请稍后重试。')
+      return ''
+    }
+    return identity.uid
+  }
+
   /** 当前余额与月历；历史月份只查月历，不触发游戏登录。 */
   async ledger() {
     const model = new Ledger(this.e)
-    const msg = String(this.e.msg || "").trim()
+    // Authorize before starting either I/O path, including historical ledger queries.
+    const requestedUid = await this.checkLedgerIdentity()
+    if (!requestedUid) return
+    const msg = String(this.e.msg || '').trim()
     const current = this.e.isSr
       ? /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
       : /^(?:#原石|#*札记)$/.test(msg)
-    let requestedUid = ''
-    if (current) {
-      try { requestedUid = await prepareBalanceIdentity(this.e, this.e.isSr ? 'sr' : 'gs') } catch {}
-    }
-    // Pin one verified UID before overlapping ledger I/O and game balance I/O.
     const [dataResult, balanceResult] = await Promise.all([
       model.get(),
-      current ? (requestedUid ? (this.e.isSr ? getLiveStarRailBalance(this.e, requestedUid) : getLiveBalance(this.e, requestedUid)) : { available: false, message: '请先绑定当前游戏账号的本人登录凭据' }) : null,
+      current ? (this.e.isSr ? getLiveStarRailBalance(this.e, requestedUid) : getLiveBalance(this.e, requestedUid)) : null,
     ])
     let data = dataResult, balance = balanceResult
-    if (data && balance?.available && String(data.uid) !== String(balance.uid)) {
+    const changed = data && String(data.uid) !== requestedUid
+    if (changed) data = false
+    if (balance?.available && String(balance.uid) !== requestedUid) {
       balance = { available: false, message: '账号已切换，请重新查询余额' }
     }
+    if (!data && !balance?.available) {
+      if (changed) return this.reply('账号已切换，请重新查询。')
+      if (!current) return
+      return this.reply(balance?.message || '暂未获取到余额和月历，请稍后重试。')
+    }
     if (this.e.isSr) {
-      if (!data && !current) return
-      if (!data) data = { ...model.screenData, uid: balance?.uid || requestedUid || this.e.uid, income: { available: false, month: new Date().getMonth() + 1 } }
+      if (!data) data = { ...model.screenData, uid: requestedUid, income: { available: false, month: new Date().getMonth() + 1 } }
       data.balance = current ? balance : { available: false, message: '历史月历查询不触发游戏登录' }
     } else {
-      if (!data && !balance?.available) return
-      if (!data) data = { ...model.screenData, uid: balance.uid, income: ledgerView(null, new Date().getMonth() + 1) }
+      if (!data) data = { ...model.screenData, uid: requestedUid, income: ledgerView(null, new Date().getMonth() + 1) }
       data.balance = balance
       data.showBalance = current
     }
     return this.reply([
-      await this.renderImg("genshin", `html/ledger/ledger-${data.game}`, data, { retType: "base64" }),
+      await this.renderImg('genshin', `html/ledger/ledger-${data.game}`, data, { retType: 'base64' }),
       this.button,
     ])
   }
@@ -98,8 +115,12 @@ export class ledger extends plugin {
   }
 
   async ledgerCount() {
-    let data = await new Ledger(this.e).ledgerCount()
+    const model = new Ledger(this.e)
+    const uid = await this.checkLedgerIdentity()
+    if (!uid) return
+    let data = await model.ledgerCount()
     if (!data) return
+    if (String(data.uid) !== uid) return this.reply('账号已切换，请重新查询。')
 
     /** 生成图片 */
     this.reply([
@@ -111,8 +132,12 @@ export class ledger extends plugin {
   }
 
   async ledgerCountHistory() {
-    let data = await new Ledger(this.e).ledgerCountHistory()
+    const model = new Ledger(this.e)
+    const uid = await this.checkLedgerIdentity()
+    if (!uid) return
+    let data = await model.ledgerCountHistory()
     if (!data) return
+    if (String(data.uid) !== uid) return this.reply('账号已切换，请重新查询。')
 
     /** 生成图片 */
     this.reply([
