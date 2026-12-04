@@ -80,7 +80,7 @@ export default class MysNews extends base {
   }
 
   render(param) {
-    return puppeteer.screenshots(this.model, { imgType: "webp", ...param })
+    return puppeteer.screenshots(this.model, { imgType: "jpeg", ...param })
   }
 
   async newsDetail(postId, gid) {

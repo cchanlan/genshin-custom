@@ -18,10 +18,10 @@ export default class base {
 
   // 统一封装渲染
   async renderImg(tpl, data, cfg = {}) {
-    return Common.render("genshin", `html/${tpl}`, data, {
-      // webp 同画质体积约为 jpeg 的三分之一、失真还更低（实测 58.3KB→21.4KB），
-      // 调用方显式指定了就听它的
-      imgType: "webp",
+    // 格式同时放入数据和配置，兼容只转发渲染数据的包装层。
+    const imgType = cfg.imgType || data?.imgType || "jpeg"
+    return Common.render("genshin", `html/${tpl}`, { ...data, imgType }, {
+      imgType,
       ...cfg,
       e: this.e,
     })

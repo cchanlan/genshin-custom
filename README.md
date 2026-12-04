@@ -6,6 +6,8 @@
 
 **发送 `#原神帮助` 查看功能目录。**
 
+默认发送 JPEG 图片，方便在微信等平台直接查看。
+
 ## 安装与更新
 
 在云崽环境中使用，需配合 [miao-plugin](https://gitee.com/yoimiya-kokomi/miao-plugin)。本仓库日常在 JiuLi 上使用。
