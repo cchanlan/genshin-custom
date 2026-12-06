@@ -1,6 +1,6 @@
 /* Shared ledger layout and typography come from ledger-gs.css. */
 .sr-cover{height:458px;background:radial-gradient(ellipse at 12% 20%,#f8ecfb 0,transparent 58%),radial-gradient(ellipse at 80% 38%,#d6efff 0,transparent 65%),linear-gradient(140deg,#faf5ff,#eff6ff 60%,#f2ecff)}
-.sr-cover .character-art{width:650px;height:438px;top:49px;right:-112px;background-image:url('../../img/ledger/march7th.webp');mask-image:linear-gradient(90deg,transparent 10%,#000 37%),linear-gradient(180deg,transparent,#000 12%,#000 80%,transparent 100%);-webkit-mask-image:linear-gradient(90deg,transparent 10%,#000 37%),linear-gradient(180deg,transparent,#000 12%,#000 80%,transparent 100%)}
+.sr-cover .character-art{width:var(--ledger-art-width,650px);height:var(--ledger-art-height,438px);top:var(--ledger-art-top,49px);right:var(--ledger-art-right,-112px);background-image:var(--ledger-art-image,url('../../img/ledger/march7th.webp'));mask-image:linear-gradient(90deg,transparent var(--ledger-art-fade-start,10%),#000 var(--ledger-art-fade-end,37%)),linear-gradient(180deg,transparent,#000 12%,#000 80%,transparent 100%);-webkit-mask-image:linear-gradient(90deg,transparent var(--ledger-art-fade-start,10%),#000 var(--ledger-art-fade-end,37%)),linear-gradient(180deg,transparent,#000 12%,#000 80%,transparent 100%)}
 .sr-cover .character-caption{right:38px;bottom:21px}
 .sr-cover .gem-number{color:#7584cb}
 .sr-cover .wish-summary{background:#ffffffdf}

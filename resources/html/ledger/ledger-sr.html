@@ -7,7 +7,7 @@
 <div class="cover sr-cover">
   <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
   <span class="spark spark-one">✦</span><span class="spark spark-two">✧</span><span class="spark spark-three">✦</span>
-  <div class="character-art" role="img" aria-label="角色立绘"></div>
+  <div class="character-art" role="img" aria-label="角色立绘"{{if artwork}} style="--ledger-art-image:url('{{artwork.url}}');--ledger-art-width:{{artwork.width}}px;--ledger-art-height:{{artwork.height}}px;--ledger-art-top:{{artwork.top}}px;--ledger-art-right:{{artwork.right}}px;--ledger-art-fade-start:{{artwork.fadeStart}}%;--ledger-art-fade-end:{{artwork.fadeEnd}}%"{{/if}}></div>
   <header class="page-header"><div class="eyebrow">HONKAI: STAR RAIL <span>✦</span> 开拓月历</div><div class="identity">{{if income.nickname}}<strong>{{income.nickname}}</strong>{{/if}}<span>UID {{uid}}</span></div></header>
   <div class="cover-copy">
     <h1>我的星琼</h1>

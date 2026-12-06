@@ -4,6 +4,7 @@ import { prepareBalanceIdentity } from "../model/balanceIdentity.js"
 import { getLiveBalance } from "../model/liveBalance.js"
 import { getLiveStarRailBalance } from "../model/liveStarRailBalance.js"
 import { ledgerView } from "../model/ledgerView.js"
+import { pickLedgerArtwork } from "../model/ledgerArtwork.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 import fs from "node:fs"
 
@@ -107,6 +108,7 @@ export class ledger extends plugin {
       data.balance = balance
       data.showBalance = current
     }
+    data.artwork = pickLedgerArtwork(this.e.isSr ? 'sr' : 'gs')
     return this.reply([
       await this.renderImg('genshin', `html/ledger/ledger-${data.game}`, data, { retType: 'base64', imgType: 'png' }),
       this.button,

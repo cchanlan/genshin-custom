@@ -45,8 +45,8 @@ function harness(game, { kind = 'valid', method = 'ledger', history = false, dat
     if (beforeBalance) await beforeBalance(e)
     return balance === undefined ? { available: true, uid } : { ...balance }
   }
-  const Handler = new Function('plugin', 'Ledger', 'prepareBalanceIdentity', 'getLiveStarRailBalance', 'getLiveBalance', 'ledgerView',
-    source.slice(source.indexOf('export class')).replace('export class', 'return class'))(class { constructor(options) { this.rule = options.rule } }, Ledger, prepare, query, query, () => ({ available: false }))
+  const Handler = new Function('plugin', 'Ledger', 'prepareBalanceIdentity', 'getLiveStarRailBalance', 'getLiveBalance', 'ledgerView', 'pickLedgerArtwork',
+    source.slice(source.indexOf('export class')).replace('export class', 'return class'))(class { constructor(options) { this.rule = options.rule } }, Ledger, prepare, query, query, () => ({ available: false }), game => ({ game, name: game === 'sr' ? '三月七' : '芙宁娜', url: 'file:///official-splash.webp' }))
   const h = new Handler()
   let msg = game === 'sr' ? '*星琼' : '#原石'
   if (method === 'ledgerCount') msg += '统计'
@@ -234,4 +234,11 @@ test('refresh route matches the real JiuLi star rail prefix rewrite', async () =
   for (const msg of ['*更新星琼11月', '#星铁更新星琼11月', '*更新星琼统计']) {
     assert.ok(!h.rule.some(rule => rule.fnc === 'ledger' && new RegExp(rule.reg).test(msg)))
   }
+})
+
+for (const game of ['gs', 'sr']) test(game + ' balance renders a fresh choice from its own artwork pool', async () => {
+  const { run, state } = harness(game)
+  await run()
+  assert.equal(state.renders[0].artwork.game, game)
+  assert.equal(state.renders[0].artwork.name, game === 'sr' ? '三月七' : '芙宁娜')
 })
