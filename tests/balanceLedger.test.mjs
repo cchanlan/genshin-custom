@@ -46,7 +46,7 @@ function harness(game, { kind = 'valid', method = 'ledger', history = false, dat
     return balance === undefined ? { available: true, uid } : { ...balance }
   }
   const Handler = new Function('plugin', 'Ledger', 'prepareBalanceIdentity', 'getLiveStarRailBalance', 'getLiveBalance', 'ledgerView',
-    source.slice(source.indexOf('export class')).replace('export class', 'return class'))(class {}, Ledger, prepare, query, query, () => ({ available: false }))
+    source.slice(source.indexOf('export class')).replace('export class', 'return class'))(class { constructor(options) { this.rule = options.rule } }, Ledger, prepare, query, query, () => ({ available: false }))
   const h = new Handler()
   let msg = game === 'sr' ? '*星琼' : '#原石'
   if (method === 'ledgerCount') msg += '统计'
@@ -193,4 +193,45 @@ test('#更新原石 cannot refresh another sender by mention', async () => {
   const { run, state } = harness('gs', { message: '#更新原石', at: '43' })
   await run()
   assert.equal(state.reads + state.logins + state.renders.length, 0)
+})
+
+for (const message of ['*星琼', '#星琼', '#星铁星琼']) test(message + ' reads balance without forcing a refresh', async () => {
+  const { run, state } = harness('sr', { message })
+  await run()
+  assert.deepEqual(state.balanceOptions, [{ forceRefresh: false }])
+})
+for (const message of ['*更新星琼', '#星铁更新星琼']) {
+  test(message + ' forces a balance refresh and renders the current month', async () => {
+    const { run, state } = harness('sr', { message })
+    await run()
+    assert.equal(state.reads, 1)
+    assert.deepEqual(state.balanceOptions, [{ forceRefresh: true }])
+    assert.equal(state.renders.length, 1)
+    assert.equal(state.renders[0].balance.available, true)
+  })
+  for (const kind of ['no_uid', 'uid_only', 'other_ck']) test(message + ' rejects ' + kind + ' before any query', async () => {
+    const { run, state } = harness('sr', { message, kind })
+    await run()
+    assert.equal(state.reads + state.logins + state.renders.length, 0)
+  })
+  test(message + ' cannot refresh another sender by mention', async () => {
+    const { run, state } = harness('sr', { message, at: '43' })
+    await run()
+    assert.equal(state.reads + state.logins + state.renders.length, 0)
+  })
+}
+test('refresh route matches the real JiuLi star rail prefix rewrite', async () => {
+  const loader = await fs.readFile(new URL('../../../lib/core/loader.js', import.meta.url), 'utf8')
+  const definition = loader.match(/this\.srReg = (\/.+?\/[a-z]*);/)
+  assert.ok(definition)
+  const srReg = new Function('return ' + definition[1])()
+  const { h } = harness('sr')
+  for (const original of ['*更新星琼', '#星铁更新星琼']) {
+    const normalized = original.replace(srReg, '#星铁')
+    assert.equal(normalized, '#星铁更新星琼')
+    assert.ok(h.rule.some(rule => rule.fnc === 'ledger' && new RegExp(rule.reg).test(normalized)))
+  }
+  for (const msg of ['*更新星琼11月', '#星铁更新星琼11月', '*更新星琼统计']) {
+    assert.ok(!h.rule.some(rule => rule.fnc === 'ledger' && new RegExp(rule.reg).test(msg)))
+  }
 })

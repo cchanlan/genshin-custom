@@ -16,7 +16,7 @@ export class ledger extends plugin {
       priority: 300,
       rule: [
         {
-          reg: "^#更新原石$",
+          reg: "^(?:#更新原石|(?:\\*|#星铁)更新星琼)$",
           fnc: "ledger",
         },
         {
@@ -80,13 +80,13 @@ export class ledger extends plugin {
     const requestedUid = await this.checkLedgerIdentity()
     if (!requestedUid) return
     const msg = String(this.e.msg || '').trim()
-    const forceRefresh = msg === '#更新原石'
+    const forceRefresh = msg === '#更新原石' || /^(?:\*|#星铁)更新星琼$/.test(msg)
     const current = this.e.isSr
-      ? /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
+      ? forceRefresh || /^(?:#*|\*)(?:星铁)?星琼$/.test(msg)
       : forceRefresh || /^(?:#原石|#*札记)$/.test(msg)
     const [dataResult, balanceResult] = await Promise.all([
       model.get(),
-      current ? (this.e.isSr ? getLiveStarRailBalance(this.e, requestedUid) : getLiveBalance(this.e, requestedUid, { forceRefresh })) : null,
+      current ? (this.e.isSr ? getLiveStarRailBalance(this.e, requestedUid, { forceRefresh }) : getLiveBalance(this.e, requestedUid, { forceRefresh })) : null,
     ])
     let data = dataResult, balance = balanceResult
     const changed = data && String(data.uid) !== requestedUid

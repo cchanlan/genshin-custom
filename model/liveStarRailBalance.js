@@ -14,14 +14,16 @@ trimMap(cache, 128)
 const cacheDir = path.resolve("data/SR_NoteData/live-balance-cache")
 const cooldown = new Map()
 let active = false
-const warning = "注意：查询星琼与车票余额需要登录游戏，可能使同账号正在游玩的《崩坏：星穹铁道》下线，请在游戏离线时使用。\n正在读取当前余额，请稍候…"
+const warning = "注意：查询星琼与车票余额需要登录游戏，可能使同账号正在游玩的《崩坏：星穹铁道》下线，请在游戏离线时使用。"
 const unavailable = message => ({ available: false, message })
 const format = n => n.toLocaleString("en-US")
 
-export async function getLiveStarRailBalance(e, requestedUid) {
+export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = false } = {}) {
   if (e.at && String(e.at) !== String(e.user_id)) return unavailable("余额仅支持查询本人绑定的星铁账号")
   if (!/^\d{1,20}$/.test(String(e.user_id || ""))) return unavailable("请先绑定本人星铁账号")
-  let identity, uid, userId
+  let identity, uid, userId, saved
+  const cacheResult = value => ({ ...value, cached: true, message: "余额为上次获取的数据；发送 *更新星琼 可刷新。" })
+  const failure = message => saved ? { ...saved.value, cached: true, stale: true, message: message + "，显示上次余额；稍后可发送 *更新星琼 重试。" } : unavailable(message)
   try {
     const user = await NoteUser.create(e)
     userId = String(user.qq || e.user_id)
@@ -38,26 +40,26 @@ export async function getLiveStarRailBalance(e, requestedUid) {
         return freshUid === uid && String(freshMys?.ltuid) === owner && freshMys?.ck === mys.ck
       } catch { return false }
     }
+    saved = await readCache(identity, uid)
+    if (saved && !forceRefresh) return cacheResult(saved.value)
     let entry
     try { entry = YAML.parse(await fs.readFile(path.resolve("plugins/xiaoyao-cvs-plugin/data/yaml", `${userId}.yaml`), "utf8"))?.[uid] } catch {}
-    if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return unavailable("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
-    const saved = await readCache(identity, uid)
-    if (saved) return { ...saved.value, cached: true }
+    if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
     const existing = findGameOperation(`sr:${identity}`, "starrail-balance")
     if (existing) return existing
     const { apiUrl } = getBalanceConfig()
-    if (!apiUrl) return unavailable("当前机器人尚未配置余额API，请联系机器人管理员")
+    if (!apiUrl) return failure("当前机器人尚未配置余额API，请联系机器人管理员")
     const queuedResult = await runGameOperation({
       identity: `sr:${identity}`, kind: "starrail-balance",
       onQueued: position => e.reply("星铁余额查询已加入游戏操作队列，当前排第 " + position + " 位。")
     }, async () => {
       if (!await canContinue()) return unavailable('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
       try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', `${userId}.yaml`), 'utf8'))?.[uid] } catch { entry = null }
-      if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return unavailable('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试。')
-      const latest = await readCache(identity, uid)
-      if (latest) return { ...latest.value, cached: true }
-      if ((cooldown.get(identity) || 0) > Date.now()) return unavailable("上次余额查询未完成，请稍后再试")
-      const sent = await e.reply(warning)
+      if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试。')
+      const latest = !forceRefresh && await readCache(identity, uid)
+      if (latest) return cacheResult(latest.value)
+      if ((cooldown.get(identity) || 0) > Date.now()) return failure("上次余额查询未完成，请稍后再试")
+      const sent = await e.reply(warning + "\n" + (forceRefresh ? "正在更新当前余额，请稍候…" : "正在读取当前余额，请稍候…"))
       if (sent === false) throw new Error("提示未成功发送")
       let fp
       try {
@@ -80,7 +82,7 @@ export async function getLiveStarRailBalance(e, requestedUid) {
       if (!validResourceBalances(result, uid, names, { maxAge: 300000 })) {
         if (result?.failure_stage) logger.warn(`[星琼余额] 私有查询失败 · ${String(result.failure_stage).replace(/[^a-z_]/gi, "")} · ${String(result.failure_code || "unknown").replace(/[^a-z0-9:_-]/gi, "")}`)
         cooldown.set(identity, Date.now() + 30000)
-        return unavailable(result?.message || "星铁余额暂未读取成功，请稍后再试")
+        return failure(result?.message || "星铁余额暂未读取成功，请稍后再试")
       }
       cooldown.delete(identity)
       const value = { available: true, cached: false, uid, nickname: String(result.nickname || ""), level: Number(result.level) || 0,
@@ -92,11 +94,11 @@ export async function getLiveStarRailBalance(e, requestedUid) {
       await writeCache(identity, uid, record)
       return value
     })
-    return queuedResult?.available === true ? queuedResult : unavailable(queuedResult?.message || "星铁余额查询暂未完成，请稍后重试")
+    return typeof queuedResult?.available === "boolean" ? queuedResult : failure(queuedResult?.message || "星铁余额查询暂未完成，请稍后重试")
   } catch {
     if (identity) cooldown.set(identity, Date.now() + 30000)
     logger.warn("[星琼余额] 查询未完成，账号信息未写入日志")
-    return unavailable("星铁余额暂不可用，请稍后再试")
+    return failure("星铁余额暂不可用，请稍后再试")
   }
 }
 
