@@ -79,9 +79,9 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
       if (result.status === 'unknown') return result
       let recorded = false
       try { await save(recordFile, result); recorded = true } catch { globalThis.logger?.warn?.('[合成体力] 结果已确认，本机记录待恢复') }
-      // Cache or journal cleanup errors must not turn confirmed consumption into failure.
+      // Journal cleanup errors must not turn confirmed consumption into failure.
       if (['verified_success','server_confirmed','reconciled_success'].includes(result.status)) {
-        try { await fs.rm(path.resolve('data/genshin-balance/cache', uid + '.json'), { force: true }) } catch { globalThis.logger?.warn?.('[合成体力] 合成已成功，旧余额缓存清理未完成') }
+        // Keep the last balance snapshot until #更新原石 explicitly refreshes it.
         shared.cooldown.delete(identity)
       }
       if (recorded) { try { await fs.rm(pendingFile, { force: true }) } catch { globalThis.logger?.warn?.('[合成体力] 已完成请求的等待记录未清理') } }

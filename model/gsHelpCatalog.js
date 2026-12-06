@@ -25,7 +25,7 @@ export const helpGroups = [
       },
       {
         "command": "#原石 / *星琼",
-        "description": "本人余额与当月札记；指定月份只查月历",
+        "description": "原石首次获取后只读缓存；星琼与当月札记照常查询",
         "aliases": "原石＝札记；星琼也可用 #星琼 / #星铁星琼",
         "rules": [
           "ledger.ledger"
@@ -43,6 +43,18 @@ export const helpGroups = [
           "*星琼11月"
         ],
         "tag": ""
+      },
+      {
+        "command": "#更新原石",
+        "description": "重新登录读取最新余额，并更新已保存的原石缓存",
+        "aliases": "有缓存时 #原石 / #札记 只读旧余额；更新可能使游戏下线",
+        "rules": [
+          "ledger.ledger"
+        ],
+        "samples": [
+          "#更新原石"
+        ],
+        "tag": "本人登录"
       },
       {
         "command": "#原石统计 / *星琼统计",

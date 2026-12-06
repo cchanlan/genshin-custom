@@ -57,7 +57,7 @@ export default class Ledger extends base {
   }
 
   getMonth() {
-    let month = this.e.msg.replace(/#|\*|原石|月|札记|星铁|星琼/g, "")
+    let month = this.e.msg.replace(/^#更新原石$/, "").replace(/#|\*|原石|月|札记|星铁|星琼/g, "")
     let NowMonth = Number(moment().month()) + 1
     let monthData = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
     if (month) {

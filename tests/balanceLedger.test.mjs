@@ -24,8 +24,8 @@ function account(game, kind = 'valid') {
     mysUsers: kind === 'no_ck' ? {} : { 7: mys, 8: mys },
   }
 }
-function harness(game, { kind = 'valid', method = 'ledger', history = false, data, balance, prepare = prepareBalanceIdentity, at, lookupFails = false, beforeRead, beforeBalance } = {}) {
-  const state = { reads: 0, logins: 0, renders: [], replies: [] }
+function harness(game, { kind = 'valid', method = 'ledger', history = false, data, balance, prepare = prepareBalanceIdentity, at, lookupFails = false, beforeRead, beforeBalance, message } = {}) {
+  const state = { reads: 0, logins: 0, renders: [], replies: [], balanceOptions: [] }
   class Ledger {
     constructor(e) { this.e = e; if (e.msg.includes('星琼')) e.isSr = true; this.screenData = { game } }
     async read() {
@@ -37,7 +37,8 @@ function harness(game, { kind = 'valid', method = 'ledger', history = false, dat
     ledgerCount() { return this.read() }
     ledgerCountHistory() { return this.read() }
   }
-  const query = async (e, requestedUid) => {
+  const query = async (e, requestedUid, options) => {
+    state.balanceOptions.push(options)
     state.logins++
     assert.equal(requestedUid, uid)
     assert.equal(e.uid, uid)
@@ -51,7 +52,7 @@ function harness(game, { kind = 'valid', method = 'ledger', history = false, dat
   if (method === 'ledgerCount') msg += '统计'
   else if (method === 'ledgerCountHistory') msg = game === 'sr' ? '*去年星琼统计' : '#去年原石统计'
   else if (history) msg += '11月'
-  h.e = { user_id: '42', msg, isSr: game === 'sr', at, lookupFails, bindingUser: account(game, kind) }
+  h.e = { user_id: '42', msg: message || msg, isSr: game === 'sr', at, lookupFails, bindingUser: account(game, kind) }
   h.reply = async value => { state.replies.push(value); return true }
   h.e.reply = h.reply
   h.renderImg = async (plugin, template, value) => { state.renders.push(value); return 'image' }
@@ -168,4 +169,28 @@ for (const game of ['gs', 'sr']) {
 test('missing sender does not load an account or use a supplied UID', async () => {
   const e = { uid, bindingUser: account('gs'), mysSelfUid: true }
   assert.equal((await prepareBalanceIdentity(e, 'gs')).uid, undefined)
+})
+
+for (const message of ['#原石', '#札记', '札记']) test(message + ' uses the persistent balance policy without forcing a refresh', async () => {
+  const { run, state } = harness('gs', { message })
+  await run()
+  assert.deepEqual(state.balanceOptions, [{ forceRefresh: false }])
+})
+test('#更新原石 forces a balance refresh and still renders the current month ledger', async () => {
+  const { run, state } = harness('gs', { message: '#更新原石' })
+  await run()
+  assert.equal(state.reads, 1)
+  assert.deepEqual(state.balanceOptions, [{ forceRefresh: true }])
+  assert.equal(state.renders.length, 1)
+  assert.equal(state.renders[0].showBalance, true)
+})
+for (const kind of ['no_uid', 'uid_only', 'other_ck']) test('#更新原石 rejects ' + kind + ' before any query', async () => {
+  const { run, state } = harness('gs', { message: '#更新原石', kind })
+  await run()
+  assert.equal(state.reads + state.logins + state.renders.length, 0)
+})
+test('#更新原石 cannot refresh another sender by mention', async () => {
+  const { run, state } = harness('gs', { message: '#更新原石', at: '43' })
+  await run()
+  assert.equal(state.reads + state.logins + state.renders.length, 0)
 })
