@@ -40,6 +40,8 @@ export default class User extends base {
   /** 绑定ck */
   async bing() {
     let user = await this.user()
+    // 重新绑定必须读取已落盘状态，避免外部清理后的旧缓存只显示成功却没有恢复绑定。
+    await user.initDB(true)
     let set = gsCfg.getConfig("mys", "set")
 
     if (this.ck && !this.e.ck) {
@@ -66,6 +68,7 @@ export default class User extends base {
     // TODO：独立的mys数据，不走缓存ltuid
     let mys = await MysUser.create(
       param.ltuid || param.ltuid_v2 || param.account_id_v2 || param.ltmid_v2,
+      true,
     )
     if (!mys) {
       await this.e.reply("发送Cookie不完整或数据错误")
