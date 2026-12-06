@@ -1,3 +1,4 @@
+import { getGameDevice } from './gameDevice.js'
 import https from 'node:https'
 import dns from 'node:dns'
 import net from 'node:net'
@@ -6,8 +7,31 @@ import WebSocket from 'ws'
 import { UDP_BATCH, decodeBatch, createBatchSender } from './balanceUdpBatch.js'
 import { UDP_EDGE_ACK, createUdpAck } from './balanceUdpAck.js'
 import { UDP_BROTLI, createUdpCompression } from './balanceUdpCompression.js'
+import { pruneEntries } from './boundedMap.js'
 
 const MAX_BODY = 2 * 1024 * 1024
+const RATE_KEY = Symbol.for('genshin.balance.api.session-rate.v1')
+const API_RATE_WINDOW_MS = 61_000
+async function reserveApiRateSlot(mode, owner) {
+  if (!['balance', 'starrail', 'craft', 'expedition', 'daily', 'daily_claim'].includes(mode)) return
+  const state = globalThis[RATE_KEY] ||= { last: new Map(), tails: new Map() }
+  const key = `${mode}:${owner}`
+  pruneEntries(state.last, lastAt => !Number.isFinite(lastAt) || lastAt + API_RATE_WINDOW_MS <= Date.now())
+  const previous = state.tails.get(key) || Promise.resolve()
+  let release
+  const turn = new Promise(resolve => { release = resolve })
+  state.tails.set(key, turn)
+  await previous
+  try {
+    pruneEntries(state.last, lastAt => !Number.isFinite(lastAt) || lastAt + API_RATE_WINDOW_MS <= Date.now())
+    const wait = Math.max(0, (state.last.get(key) || 0) + API_RATE_WINDOW_MS - Date.now())
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait))
+    state.last.set(key, Date.now())
+  } finally {
+    release()
+    if (state.tails.get(key) === turn) state.tails.delete(key)
+  }
+}
 const routes = new Map([
   ['cngfdispatch.yuanshen.com/query_cur_region', ['GET', 2]],
   ['api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie', ['GET', 1]],
@@ -85,7 +109,26 @@ function directHttp(spec, signal, agent) {
     request.on('error', reject); request.end(spec.body)
   })
 }
-export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', onStats }) {
+export async function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', craftCount, requestId, onStats, beforeConnect }) {
+  let gameDevice=''
+  if (['balance','starrail','craft','expedition','daily', 'daily_claim'].includes(mode)) {
+    try { gameDevice=await getGameDevice({game:mode==='starrail'?'sr':'gs',owner,uid}) }
+    catch { return {completed:false,message:'固定游戏设备记录读取失败，请联系管理员检查设备记录。'} }
+  }
+  // Match the API's per-owner/per-mode 60-second guard without returning a
+  // misleading not_sent result for an operation already accepted into queue.
+  if (/^https:\/\//i.test(String(apiUrl))) await reserveApiRateSlot(mode, owner)
+  if (typeof beforeConnect === 'function' && !['craft_status','expedition_status','daily_status','daily_claim_status'].includes(mode)) {
+    let allowed = false
+    try { allowed = await beforeConnect() !== false } catch {}
+    if (!allowed) {
+      const base = { uid: Number(uid), requestId, completed: false, status: 'not_sent', message: '排队期间账号绑定或登录状态已变更，本次未发起新的游戏请求。' }
+      if (mode === 'craft') return { ...base, count: craftCount }
+      if (mode === 'expedition') return { ...base, claimed: 0, redispatched: 0 }
+      if (['daily','daily_claim'].includes(mode)) return { ...base, crafted: 0, stages: 0, bonus: false }
+      return base
+    }
+  }
   return new Promise(resolve => {
     let ws, udp, opened = false, ended = false, ready = false, phase = false
     let binaryUdp = false, batch, compression, localAck, edgeAck = false
@@ -112,7 +155,7 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
       ws.send(JSON.stringify(message))
     }
     try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
-    ws.on('open', () => send({ type: 'start', version: 1, transports: ['starrail','balance'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    ws.on('open', () => send({ type: 'start', version: 1, transports: ['starrail','balance','craft','expedition','daily', 'daily_claim'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance','craft','expedition','daily', 'daily_claim'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
         if (ended) return
@@ -135,8 +178,8 @@ export function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials 
         const m = JSON.parse(raw.toString())
         if (m.type === 'ready') {
           const transport = m.transport ?? 'json'
-          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance'].includes(mode))) throw new Error('Invalid transport negotiation')
-          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance'].includes(mode)
+          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance','craft','expedition','daily', 'daily_claim'].includes(mode))) throw new Error('Invalid transport negotiation')
+          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance','craft','expedition','daily', 'daily_claim'].includes(mode)
           stats.udpEdgeAck = edgeAck
           ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
           const sendBinary = data => {

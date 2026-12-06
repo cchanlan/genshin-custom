@@ -76,6 +76,98 @@ export const helpGroups = [
           "#去年星铁星琼统计"
         ],
         "tag": ""
+      },
+      {
+        "command": "#合成体力+3",
+        "description": "按数量合成浓缩；每个需60树脂、1晶核、100摩拉",
+        "aliases": "数量1～5；也可 #合成体力3 / #合成体力 3",
+        "rules": [
+          "resinCraft.craft"
+        ],
+        "samples": [
+          "#合成体力+3",
+          "#合成体力3",
+          "#合成体力 3"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#探索派遣",
+        "description": "领取已完成派遣，再按原角色、地点、时长重派",
+        "aliases": "未完成的派遣保留",
+        "rules": [
+          "expedition.expedition"
+        ],
+        "samples": [
+          "#探索派遣"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#一键委托",
+        "description": "按需合成至多2个浓缩，领取历练点与委托奖励",
+        "aliases": "需要足够长效历练点、材料和浓缩空位",
+        "rules": [
+          "dailyCommission.daily"
+        ],
+        "samples": [
+          "#一键委托"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#原神一条龙",
+        "description": "合3个浓缩 → 探索派遣 → 委托领奖，结束出图",
+        "aliases": "180树脂 / 3晶核 / 300摩拉；同日成功步骤不重做",
+        "rules": [
+          "genshinRoutine.routine"
+        ],
+        "samples": [
+          "#原神一条龙"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#开启自动+08:00+原神一条龙",
+        "description": "每日北京时间定时执行；首次从下个指定时间开始",
+        "aliases": "兼容“原神自动一条龙”；加号可省略",
+        "rules": [
+          "genshinRoutine.routine"
+        ],
+        "samples": [
+          "#开启自动+08:00+原神一条龙",
+          "#开启自动08:00原神一条龙",
+          "#开启自动+08:00+原神自动一条龙",
+          "#开启自动08:00原神自动一条龙"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#关闭自动原神一条龙",
+        "description": "关闭自动；可带原时间，正在执行的步骤先核实",
+        "aliases": "例：#关闭自动+08:00+原神自动一条龙",
+        "rules": [
+          "genshinRoutine.routine"
+        ],
+        "samples": [
+          "#关闭自动原神一条龙",
+          "#关闭自动原神自动一条龙",
+          "#关闭自动+08:00+原神一条龙",
+          "#关闭自动08:00原神自动一条龙"
+        ],
+        "tag": ""
+      },
+      {
+        "command": "#原神一条龙状态",
+        "description": "查看开启状态、下次执行时间与最近报告",
+        "aliases": "任务记录和定时设置在重启后保留",
+        "rules": [
+          "genshinRoutine.routine"
+        ],
+        "samples": [
+          "#原神一条龙状态"
+        ],
+        "tag": ""
       }
     ]
   },
@@ -462,14 +554,18 @@ export const helpGroups = [
       {
         "command": "#刻晴攻略 / #刻晴攻略4",
         "description": "查询角色攻略；数字1～7选择来源",
-        "aliases": "加“更新”刷新，例如 #更新刻晴攻略4",
+        "aliases": "水主/火主/冰主也可查攻略；加“更新”刷新，例如 #更新刻晴攻略4",
         "rules": [
           "strategy.strategy"
         ],
         "samples": [
           "#刻晴攻略",
           "#刻晴攻略4",
-          "#更新刻晴攻略4"
+          "#更新刻晴攻略4",
+          "#水主攻略",
+          "#火主攻略",
+          "#冰主攻略",
+          "#更新冰主攻略1"
         ],
         "tag": ""
       },

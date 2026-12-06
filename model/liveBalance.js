@@ -1,5 +1,6 @@
 import { queryBalance } from './balanceApiClient.js'
 import NoteUser from './mys/NoteUser.js'
+import { balanceIdentity } from './balanceIdentity.js'
 
 const unavailable = message => ({ available: false, message })
 export async function getLiveBalance(e, uid) {
@@ -11,7 +12,8 @@ export async function getLiveBalance(e, uid) {
     const mys = binding?.type === 'ck' ? user.mysUsers?.[binding.ltuid] : null
     if (!mys?.ck || !mys.getUids('gs').map(String).includes(uid)) return unavailable('请先绑定本人原神账号')
     const result = await queryBalance({ uid, owner: String(mys.ltuid), ck: mys.ck, device: mys.device,
-      userId: String(user.qq), onStart: () => e.reply('注意：查询原石等余额需要登录游戏，可能使同账号正在游玩的《原神》下线，请在游戏离线时使用。\n正在读取当前余额，请稍候…') })
+      userId: String(user.qq), canContinue: async () => { try { const currentUser = await NoteUser.create(e); const current = balanceIdentity(currentUser, e, 'gs'); const b = currentUser.getUidData(uid, 'gs'); const m = b?.type === 'ck' ? currentUser.mysUsers?.[b.ltuid] : null; return !current.message && current.uid === uid && String(m?.ltuid) === String(mys.ltuid) && m?.ck === mys.ck } catch { return false } }, onStart: () => e.reply('注意：查询原石等余额需要登录游戏，可能使同账号正在游玩的《原神》下线，请在游戏离线时使用。\n正在读取当前余额，请稍候…'),
+      onQueued: position => e.reply('余额查询已加入游戏操作队列，当前排第 ' + position + ' 位。') })
     const names = ['primogems', 'mora', 'intertwined_fate', 'acquaint_fate']
     if (!result?.completed || String(result.uid) !== uid || !result.primary_store_snapshot_seen ||
       !Number.isFinite(Date.parse(result.queried_at)) || !names.every(k => Number.isSafeInteger(result.balances?.[k]) && result.balances[k] >= 0)) {

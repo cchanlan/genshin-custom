@@ -8,7 +8,7 @@ export class gsHelp extends plugin {
   const topic=parseGsHelpTopic(this.e?.msg)
   if(!topic)return false
   try{
-   const image=await puppeteer.screenshot('genshin-help',{...gsHelpData(topic),saveId:'genshin-help-'+topic,imgType:'jpeg',quality:92,
+   const image=await puppeteer.screenshot('genshin-help',{...gsHelpData(topic),saveId:'genshin-help-'+topic,imgType:'png',
     tplFile:fileURLToPath(new URL('../resources/html/gsHelp/index.html',import.meta.url)),_res_path:new URL('../resources/',import.meta.url).href})
    if(image && await this.reply(image)!==false)return true
   }catch{logger.warn('[Genshin帮助] 图片生成失败，改为当前模块文字帮助')}

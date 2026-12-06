@@ -4,7 +4,7 @@
 .sr-cover .character-caption{right:38px;bottom:21px}
 .sr-cover .gem-number{color:#7584cb}
 .sr-cover .wish-summary{background:#ffffffdf}
-.jade-icon{font-family:Arial,sans-serif;font-size:31px;line-height:31px;color:#a287d4;margin-right:2px}
+.jade-icon{display:block;flex:0 0 auto;width:31px;height:31px;object-fit:contain;margin:0 2px 0 -4px}
 .sr-cover+.page-content .income-section{margin-top:0}
 .ticket-note{font-size:12px;line-height:1.7;color:#979db5;padding:12px 4px 20px}
 .ticket-note+.today-line{padding-top:0}
@@ -20,3 +20,29 @@
 .balance-card small{font-size:11px;color:#a4a9bf}
 .special-card{background:#fbf0f8}.special-card strong{color:#ad7cab}
 .reserve-card{background:#f4f0fb}.reserve-card strong{color:#8877b5}
+
+/* 数据卡片：无方向偏移的四边外阴影。 */
+.balance-card {
+  box-shadow: 0 0 12px 1px rgba(70, 91, 128, 0.18), 0 0 3px rgba(70, 91, 128, 0.10);
+}
+
+.sr-cover { height: 458px; }
+.ticket-note + .today-line { padding-top: 15px; }
+.source-row { grid-template-columns: 145px minmax(0,1fr) 43px 65px; }
+
+/* UID与等级为文字标识，不使用数据卡片底框。 */
+.balance-section .status { padding: 0; background: none; border-radius: 0; box-shadow: none; }
+
+/* 收入来源行样式与原石页共用单一外框。 */
+.sources{gap:0;padding:4px 16px;border-radius:13px;background:#f7f9fd;box-shadow:0 0 12px 1px rgba(70,91,128,.16),0 0 3px rgba(70,91,128,.08)}
+.source-row{padding:12px 0;border:0;border-radius:0;background:transparent;box-shadow:none;grid-template-columns:145px minmax(0,1fr) 43px 65px}
+.source-row+.source-row{border-top:1px solid #e9edf5}
+.source-row:last-child{border-bottom:0}
+
+
+/* 游戏图标贴着物品名称展示。 */
+.balance-label{display:flex;align-items:center;gap:7px;min-height:26px;font-size:14px;color:#8390b1}
+.balance-icon{display:block;flex:0 0 auto;width:26px;height:26px;object-fit:contain}
+.credit-card{background:#f8f5ec;color:#a08b61}
+.credit-card strong{color:#998353}
+.credit-card .balance-label{color:#a08b61}

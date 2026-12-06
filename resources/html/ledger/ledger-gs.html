@@ -6,32 +6,31 @@
 <div class="cover {{if !showBalance}}history-cover{{/if}}">
   <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
   <span class="spark spark-one">✦</span><span class="spark spark-two">✧</span><span class="spark spark-three">✦</span>
-  <div class="character-art" role="img" aria-label="芙宁娜角色立绘"></div>
+  <div class="character-art" role="img" aria-label="角色立绘"></div>
   <header class="page-header"><div class="eyebrow">GENSHIN IMPACT <span>✦</span> 旅行札记</div><div class="identity">{{if income.nickname}}<strong>{{income.nickname}}</strong>{{/if}}<span>UID {{uid}}</span></div></header>
   <div class="cover-copy">
     <h1>{{if showBalance}}我的原石{{else}}{{income.month}}月原石札记{{/if}}</h1>
     <div class="title-rule"><i></i><span>每一份积攒，都是下一次相遇</span></div>
     {{if showBalance}}
       {{if balance.available}}
-      <div class="resource-label gem-label"><img src="{{_res_path}}img/icon/原石.png"/>当前原石</div>
-      <div class="gem-number">{{balance.primogems}}</div>
+      <div class="primary-balance-card"><div class="resource-label gem-label"><img src="{{_res_path}}img/icon/原石.png"/>当前原石</div>
+      <div class="gem-number">{{balance.primogems}}</div></div>
       <div class="wish-summary"><div class="wish-top"><span>可用限定祈愿</span><strong>{{balance.wishes}}<small>抽</small></strong><span class="wish-star">✦</span></div><div class="wish-detail">原石 {{balance.gemWishes}} 抽 + 纠缠 {{balance.intertwined}} 抽</div><div class="wish-detail">折算后余 {{balance.remainder}} 原石</div></div>
       {{else}}<div class="cover-empty"><span>✧</span><p>{{balance.message}}</p></div>{{/if}}
     {{else}}
-      <div class="resource-label gem-label"><img src="{{_res_path}}img/icon/原石.png"/>本月获取原石</div><div class="gem-number">{{income.currentGems}}</div><div class="history-note">把提瓦特旅途中的收获<br/>收藏进这一页札记</div>
+      <div class="primary-balance-card"><div class="resource-label gem-label"><img src="{{_res_path}}img/icon/原石.png"/>本月获取原石</div><div class="gem-number">{{income.currentGems}}</div></div><div class="history-note">把提瓦特旅途中的收获<br/>收藏进这一页札记</div>
     {{/if}}
   </div>
-  <div class="character-caption"><span>✦</span> 芙宁娜 <small>不休独舞</small></div>
-</div>
+  </div>
 <div class="page-content">
 {{if showBalance}}
 <section class="holdings">
   <div class="section-heading"><h2><span class="heading-star">✦</span>旅途积蓄</h2>{{if balance.available}}<span class="status {{if balance.stale}}stale{{/if}}">{{if balance.stale}}上次余额{{else if balance.cached}}最近查询{{else}}已更新{{/if}} · {{balance.timestamp}}</span>{{else}}<span class="status stale">暂未获取</span>{{/if}}</div>
   {{if balance.available}}
   <div class="wallet-row">
-    <div class="wallet-item pink"><img class="wallet-icon" src="{{_res_path}}img/icon/纠缠之缘.png"/><div class="resource-label">纠缠之缘</div><div class="wallet-number">{{balance.intertwined}}</div><span>限定祈愿</span></div>
-    <div class="wallet-item blue"><span class="wallet-mark">✧</span><div class="resource-label">相遇之缘</div><div class="wallet-number">{{balance.acquaint}}</div><span>常驻祈愿</span></div>
-    <div class="wallet-item gold"><span class="wallet-mark coin-mark">✦</span><div class="resource-label">摩拉</div><div class="wallet-number mora-number">{{balance.mora}}</div><span>当前余额</span></div>
+    <div class="wallet-item pink"><div class="resource-label"><img class="wallet-icon" src="{{_res_path}}img/ledger/intertwined-fate.png" alt=""/>纠缠之缘</div><div class="wallet-number">{{balance.intertwined}}</div><span>限定祈愿</span></div>
+    <div class="wallet-item blue"><div class="resource-label"><img class="wallet-icon" src="{{_res_path}}img/ledger/acquaint-fate.png" alt=""/>相遇之缘</div><div class="wallet-number">{{balance.acquaint}}</div><span>常驻祈愿</span></div>
+    <div class="wallet-item gold"><div class="resource-label"><img class="wallet-icon" src="{{_res_path}}img/ledger/mora.png" alt=""/>摩拉</div><div class="wallet-number mora-number">{{balance.mora}}</div><span>当前余额</span></div>
   </div>
   {{if balance.message}}<p class="notice">{{balance.message}}</p>{{/if}}
   {{else}}<p class="balance-empty">余额暂未获取，札记仍可正常查看</p>{{/if}}

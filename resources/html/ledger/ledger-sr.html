@@ -7,26 +7,25 @@
 <div class="cover sr-cover">
   <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
   <span class="spark spark-one">✦</span><span class="spark spark-two">✧</span><span class="spark spark-three">✦</span>
-  <div class="character-art" role="img" aria-label="三月七角色立绘"></div>
+  <div class="character-art" role="img" aria-label="角色立绘"></div>
   <header class="page-header"><div class="eyebrow">HONKAI: STAR RAIL <span>✦</span> 开拓月历</div><div class="identity">{{if income.nickname}}<strong>{{income.nickname}}</strong>{{/if}}<span>UID {{uid}}</span></div></header>
   <div class="cover-copy">
     <h1>我的星琼</h1>
     <div class="title-rule"><i></i><span>把每一次相遇，珍藏进旅途</span></div>
-    <div class="resource-label gem-label"><span class="jade-icon">✧</span>{{if balance.available}}当前持有星琼{{else}}当前余额未查询{{/if}}</div>
-    {{if balance.available}}<div class="gem-number">{{balance.stellarJade}}</div>{{else}}<div class="gem-number balance-placeholder">—</div>{{/if}}
+    <div class="primary-balance-card"><div class="resource-label gem-label"><img class="jade-icon" src="{{_res_path}}img/ledger/stellar-jade.png" alt=""/>{{if balance.available}}当前持有星琼{{else}}当前余额未查询{{/if}}</div>
+    {{if balance.available}}<div class="gem-number">{{balance.stellarJade}}</div>{{else}}<div class="gem-number balance-placeholder">—</div>{{/if}}</div>
     {{if balance.available}}
-    <div class="wish-summary"><div class="wish-top"><span>可用限定跃迁</span><strong>{{balance.wishes}}<small>抽</small></strong><span class="wish-star">✦</span></div><div class="wish-detail">星琼折合 {{balance.gemWishes}} 抽 + 星轨专票 {{balance.specialPass}} 张</div><div class="wish-detail">{{if balance.nickname}}{{balance.nickname}} · {{/if}}查询时间 {{balance.timestamp}}</div></div>
+    <div class="wish-summary"><div class="wish-top"><span>可用限定跃迁</span><strong>{{balance.wishes}}<small>抽</small></strong><span class="wish-star">✦</span></div><div class="wish-detail">星琼折合 {{balance.gemWishes}} 抽 + 星轨专票 {{balance.specialPass}} 张</div></div>
     {{else}}<div class="wish-summary balance-warning">{{balance.message}}</div>{{/if}}
   </div>
-  <div class="character-caption"><span>✦</span> 三月七 <small>定格此刻的美好</small></div>
-</div>
+  </div>
 <div class="page-content">
 <section class="balance-section">
-  <div class="section-heading"><h2><span class="heading-star">✦</span>当前跃迁储备</h2>{{if balance.available}}<span class="status">UID {{uid}} · {{balance.level}}级</span>{{else}}<span class="status stale">余额暂不可用</span>{{/if}}</div>
+  <div class="section-heading"><h2><span class="heading-star">✦</span>当前跃迁储备</h2>{{if balance.available}}<span class="status">查询时间 {{balance.timestamp}}</span>{{else}}<span class="status stale">余额暂不可用</span>{{/if}}</div>
   <div class="balance-cards">
-    <div class="balance-card pass-card"><span>星轨通票</span><strong>{{if balance.available}}{{balance.normalPass}}{{else}}—{{/if}}</strong><small>常驻跃迁</small></div>
-    <div class="balance-card special-card"><span>星轨专票</span><strong>{{if balance.available}}{{balance.specialPass}}{{else}}—{{/if}}</strong><small>限定跃迁</small></div>
-    <div class="balance-card reserve-card"><span>星琼 + 专票</span><strong>{{if balance.available}}{{balance.wishes}}{{else}}—{{/if}}</strong><small>可用限定跃迁次数</small></div>
+    <div class="balance-card pass-card"><span class="balance-label"><img class="balance-icon" src="{{_res_path}}img/ledger/sr-normal-pass.png" alt=""/>星轨通票</span><strong>{{if balance.available}}{{balance.normalPass}}{{else}}—{{/if}}</strong><small>常驻跃迁</small></div>
+    <div class="balance-card special-card"><span class="balance-label"><img class="balance-icon" src="{{_res_path}}img/ledger/sr-special-pass.png" alt=""/>星轨专票</span><strong>{{if balance.available}}{{balance.specialPass}}{{else}}—{{/if}}</strong><small>限定跃迁</small></div>
+    <div class="balance-card credit-card"><span class="balance-label"><img class="balance-icon" src="{{_res_path}}img/ledger/sr-credits.png" alt=""/>信用点</span><strong>{{if balance.available}}{{if balance.credits}}{{balance.credits}}{{else}}—{{/if}}{{else}}—{{/if}}</strong><small>{{if balance.credits}}当前余额{{else}}当前查询未返回信用点余额{{/if}}</small></div>
   </div>
 </section>
 <section class="income-section">

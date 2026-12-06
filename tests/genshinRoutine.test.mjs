@@ -1,0 +1,127 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {parseRoutineCommand,gameDay,nextRun,stepComplete,routineIdentity} from '../model/genshinRoutine.js'
+import {createRoutineRunner} from '../model/genshinRoutineClient.js'
+import {createRoutineScheduler} from '../model/genshinRoutineSchedule.js'
+import {routineReport} from '../model/genshinRoutineReport.js'
+import {createGameOperationQueue} from '../model/gameOperationQueue.js'
+const identity={uid:'100000001',owner:'7',userId:'42',ck:'PRIVATE',device:'DEVICE'}
+const start=Date.parse('2026-12-04T08:00:00+08:00')
+const ok={craft:{completed:true,status:'server_confirmed',count:3},expedition:{completed:true,status:'completed',claimed:2,redispatched:2},daily:{completed:true,status:'completed',crafted:0,stages:4,bonus:true,day:'2026-12-04'}}
+const clone=x=>x==null?x:structuredClone(x)
+function fixture(options={}) {
+ let now=options.now??start,record=clone(options.record),saved=0,subs=[]
+ const calls=[],waits=[],queue=createGameOperationQueue({maxWaitMs:1000}),store={load:async()=>clone(record),save:async(id,r)=>{saved++;if(options.failSave===saved)throw Error('disk full');record=clone(r)},archive:async()=>{},subscriptions:async()=>clone(subs),saveSubscriptions:async r=>{subs=clone(r)}}
+ const actions=Object.fromEntries(Object.keys(ok).map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};return clone(options.results?.[name]??{...ok[name],...(name==='daily'?{day:gameDay(now)}:{})})}]))
+ const run=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{waits.push(ms);now+=ms},queue:queue.run,actions,checkCredentials:async()=>options.credentials||'',supports:async()=>options.supports!==false})
+ return {run,store,calls,waits,queue,get record(){return record},get now(){return now},set now(n){now=n},get subscriptions(){return subs}}
+}
+for(const ending of ['原神一条龙','原神自动一条龙'])for(const sep of ['','+',' + '])test('enable alias '+ending+' '+sep,()=>{
+ const c=parseRoutineCommand('#开启自动'+sep+'8:05'+sep+ending);assert.deepEqual(c,{action:'enable',time:'08:05'})
+ assert.equal(parseRoutineCommand('#关闭自动'+sep+'8:05'+sep+ending).action,'disable')
+ assert.equal(parseRoutineCommand('#关闭自动'+ending).action,'disable')
+})
+for(const value of ['24:00','08:60','-1:20','8:5','','03:48','03:59','tomorrow','08:00+09:00'])test('invalid schedule '+value,()=>assert.equal(parseRoutineCommand('#开启自动+'+value+'+原神一条龙').action,'invalid'))
+test('Beijing 04:00 reset and strict next daily time',()=>{
+ assert.equal(gameDay(Date.parse('2026-12-04T03:59:59+08:00')),'2026-12-03');assert.equal(gameDay(Date.parse('2026-12-04T04:00:00+08:00')),'2026-12-04')
+ assert.equal(nextRun('08:00',start),start+86400000);assert.equal(nextRun('08:01',start),start+60000)
+})
+test('missing own binding cannot start routine',()=>{
+ const user={getUid:()=>''};assert.match(routineIdentity(user,{user_id:'42'}).message,/#绑定uid.*#扫码登录/)
+ assert.match(routineIdentity(user,{user_id:'42',at:'43'}).message,/不能替他人/)
+})
+test('three steps ordered, same lock, five second gaps, no credential persistence',async()=>{
+ const f=fixture();const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily']);assert.deepEqual(f.waits,[5000,5000]);assert.ok(f.calls.every(x=>x.options.actionToken===f.calls[0].options.actionToken));assert.equal(f.calls[0].options.count,3);assert.equal(f.calls[2].options.claimOnly,true);assert.equal(f.queue.state.active.size,0);assert.ok(!JSON.stringify(f.record).includes('PRIVATE'));assert.ok(!JSON.stringify(f.record).includes('DEVICE'))
+})
+test('same UID manual and automatic share one daily completion',async()=>{
+ const f=fixture();await f.run(identity);await f.run({...identity,userId:'43'});assert.equal(f.calls.length,3)
+})
+test('routine waits for its account queue slot',async()=>{const f=fixture();let release,queued=false;const held=f.queue.run({identity:'gs:'+identity.owner+':'+identity.uid,kind:'craft'},()=>new Promise(r=>{release=r}));while(!release)await new Promise(r=>setImmediate(r));const waiting=f.run(identity,{onQueued:()=>{queued=true}});await new Promise(r=>setImmediate(r));assert.equal(queued,true);assert.equal(f.calls.length,0);release();await held;const result=await waiting;assert.equal(result.status,'completed');assert.equal(f.calls.length,3)})
+for(const kind of ['credentials','supports'])test(kind+' failure stops before craft',async()=>{const f=fixture(kind==='credentials'?{credentials:'请扫码登录'}:{supports:false});const r=await f.run(identity);assert.equal(r.status,'not_sent');assert.equal(f.calls.length,0)})
+test('failed start message never spends resources',async()=>{const f=fixture();await f.run(identity,{onStart:async()=>false});assert.equal(f.calls.length,0)})
+test('insufficient resin stops expedition and daily, next manual run may retry',async()=>{
+ const f=fixture({results:{craft:{status:'server_rejected',completed:false,message:'树脂不足'}}});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'failed');f.now+=1000;await f.run(identity);assert.equal(f.calls.length,2);assert.ok(f.waits.some(x=>x>=64000));assert.notEqual(f.calls[0].options.eventKey,f.calls[1].options.eventKey)
+})
+test('unknown craft remains status only after reload and next day',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false,message:'待核查'}}});await f.run(identity);const g=fixture({record:f.record,now:start+86400000,results:{craft:{status:'unknown',completed:false}}});await g.run(identity);assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(g.record.day,'2026-12-04')
+})
+test('recovered successful craft never starts another consuming action in recovery invocation',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity);const g=fixture({record:f.record});await g.run(identity,{recoveryOnly:true});assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(g.record.steps.craft.state,'done');await g.run(identity);assert.deepEqual(g.calls.map(x=>x.name),['craft','expedition','daily'])
+})
+test('wrong craft count or a daily extra craft is never accepted',async()=>{
+ assert.equal(stepComplete('craft',{...ok.craft,count:1}),false);assert.equal(stepComplete('daily',{...ok.daily,crafted:1}),false)
+ const f=fixture({results:{craft:{...ok.craft,count:2}}});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.status,'pending')
+})
+test('partial dispatch freezes further daily action',async()=>{const f=fixture({results:{expedition:{status:'partial',claimed:2,redispatched:1,completed:false}}});await f.run(identity);assert.equal(f.calls.length,2);assert.equal(f.record.steps.expedition.state,'pending')})
+test('empty expeditions and already claimed daily are valid',async()=>{const f=fixture({results:{expedition:{completed:true,status:'no_completed',claimed:0,redispatched:0},daily:{completed:true,status:'already_done',crafted:0,stages:0,bonus:false,day:'2026-12-04'}}});assert.equal((await f.run(identity)).status,'completed')})
+test('near reset refuses starting and day change stops next steps',async()=>{const f=fixture({now:Date.parse('2026-12-05T03:50:00+08:00')});await f.run(identity);assert.equal(f.calls.length,0);const g=fixture({hook:async name=>{if(name==='craft')g.now+=86400000}});await g.run(identity);assert.equal(g.calls.length,1)})
+test('disable during step stops subsequent dispatch',async()=>{let active=true;const f=fixture({hook:async name=>{if(name==='craft')active=false}});await f.run(identity,{canContinue:async()=>active});assert.equal(f.calls.length,1)})
+test('journal write failure before send prevents mutation',async()=>{const f=fixture({failSave:1});await f.run(identity);assert.equal(f.calls.length,0);assert.equal(f.queue.state.active.size,0)})
+test('confirmed completion with journal failure reloads pending step',async()=>{const f=fixture({failSave:3});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'pending');const g=fixture({record:f.record});await g.run(identity);assert.equal(g.calls[0].options.checkOnly,true)})
+test('report uses confirmed quantities and never invents primogems',async()=>{const f=fixture();const r=await f.run(identity);const view=routineReport(r);assert.equal(view.condensed,'3');assert.equal(view.rows.length,3);assert.ok(!JSON.stringify(view).includes('60原石'));const incomplete=routineReport({...r,steps:{craft:{state:'pending',message:'未确认'}}});assert.equal(incomplete.condensed,'—')})
+function schedulerFixture(){const f=fixture();let runs=[],sent=[],ident={...identity};const target={selfId:'9',senderId:'42',groupId:'123'};const shared={queue:Promise.resolve(),running:false};const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared,resolveIdentity:async()=>ident,run:async(i,o)=>{runs.push(o);return {status:'completed',message:'ok'}},sendReport:async(s,r)=>{sent.push(r);return true}});return {f,s,target,runs,sent,setIdentity:i=>ident=i}}
+test('enable persists next time, tick once per slot, disable',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');assert.equal(x.f.subscriptions[0].nextAt,start+60000);await x.s.tick();assert.equal(x.runs.length,0);x.f.now+=60000;await x.s.tick();await x.s.tick();assert.equal(x.runs.length,1);assert.equal(x.sent.length,1);await x.s.disable(x.target);x.f.now+=86400000;await x.s.tick();assert.equal(x.runs.length,1)})
+test('automatic routine retries the same scheduled slot after queue saturation',async()=>{
+ const f=fixture();let calls=0
+ const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared:{queue:Promise.resolve(),running:false},resolveIdentity:async()=>identity,run:async()=>++calls===1?{busy:true,status:'not_sent',message:'queue full'}:{status:'completed'},sendReport:async()=>true})
+ await s.enable({selfId:'9',senderId:'42'},identity,'08:01');f.now+=60000;await s.tick();assert.equal(calls,1);assert.equal(f.subscriptions[0].job,null);assert.equal(f.subscriptions[0].nextAt,f.now)
+ await s.tick();assert.equal(calls,2);assert.equal(f.subscriptions[0].job.state,'done')
+})
+test('changed binding does not use new UID automatically',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');x.setIdentity({...identity,uid:'100000002'});x.f.now+=60000;await x.s.tick();assert.equal(x.runs.length,0);assert.match(x.sent[0].message,/账号已变更/)})
+test('restart running job does status-only recovery',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');const items=await x.f.store.subscriptions();items[0].job={state:'running',slot:start,startedAt:start};await x.f.store.saveSubscriptions(items);await x.s.tick();assert.equal(x.runs.length,1);assert.equal(x.runs[0].recoveryOnly,true)})
+test('missed over one hour skips instead of unexpected catch up',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');x.f.now+=7200000;await x.s.tick();assert.equal(x.runs.length,0);assert.ok(x.f.subscriptions[0].nextAt>x.f.now)})
+test('report retry never repeats game routine',async()=>{const f=fixture();let runs=0,sends=0;const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared:{queue:Promise.resolve(),running:false},resolveIdentity:async()=>identity,run:async()=>{runs++;return {status:'completed'}},sendReport:async()=>++sends>1});await s.enable({selfId:'9',senderId:'42'},identity,'08:01');f.now+=60000;await s.tick();f.now+=300000;await s.tick();assert.equal(runs,1);assert.equal(sends,2);assert.equal(f.subscriptions[0].job.state,'done')})
+
+// The scheduled report path has no message event; exercise the actual plugin class with isolated adapters.
+const {default:nodeFs}=await import('node:fs/promises')
+const appText=await nodeFs.readFile(new URL('../apps/genshinRoutine.js',import.meta.url),'utf8')
+const {routineRule,routineHelp,routineText,displayTime}=await import('../model/genshinRoutine.js')
+function appFixture({noIdentity=false}={}) {
+ const replies=[],calls=[],sent=[];let rendered=0,scheduled=[]
+ const scheduler={tick:async()=>{},get:async()=>undefined,disable:async()=>{calls.push('disable');return {enabled:false}},enable:async(target,ident,time)=>{scheduled.push({target,ident,time});return {nextAt:start+60000}}}
+ class Plugin {constructor(options){Object.assign(this,options)}async reply(x){replies.push(x);return true}}
+ const user={getUid:()=>noIdentity?'':identity.uid,getUidData:()=>({type:'ck',ltuid:'7'}),mysUsers:{7:{ck:'ltuid=7;',ltuid:'7',device:'',getUids:()=>[identity.uid]}},qq:'42'}
+ const code=appText.slice(appText.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',"'file:///plugins/genshin/apps/genshinRoutine.js'")
+ const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','displayTime','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,/routine\/report.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async()=>user},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,displayTime,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',()=>scheduler,()=>({load:async()=>null}),routineReport)
+ const h=new Handler();h.e={self_id:'9',user_id:'42',isGroup:true,group_id:'123',msg:'#原神一条龙'}
+ return {h,replies,calls,scheduled,get rendered(){return rendered}}
+}
+test('chat without binding shows prompt and never calls a game action',async()=>{const x=appFixture({noIdentity:true});await x.h.routine();assert.equal(x.calls.length,0);assert.match(x.replies[0],/#绑定uid.*#扫码登录/)})
+test('disable still works after UID or CK removed',async()=>{const x=appFixture({noIdentity:true});x.h.e.msg='#关闭自动原神一条龙';await x.h.routine();assert.deepEqual(x.calls,['disable'])})
+test('enable alias stores original bot sender and destination',async()=>{const x=appFixture();x.h.e.msg='#开启自动+08:01+原神自动一条龙';await x.h.routine();assert.equal(x.scheduled[0].time,'08:01');assert.equal(x.scheduled[0].target.groupId,'123');assert.equal(x.scheduled[0].ident.uid,identity.uid)})
+test('cron report renders without any event object',async()=>{const x=appFixture();delete x.h.e;const messages=[];await x.h.report({uid:identity.uid,day:'2026-12-04',status:'completed',updatedAt:start,steps:{}},async m=>{messages.push(m);return true});assert.equal(x.rendered,1);assert.equal(messages[0].type,'image')})
+test('dispatch rename matches new name and rejects the old spelling',async()=>{const text=await nodeFs.readFile(new URL('../apps/expedition.js',import.meta.url),'utf8');const regex=new RegExp(text.match(/reg:'([^']+)'/)[1]);assert.ok(regex.test('#探索派遣'));assert.equal(regex.test('#探索派遣帮助'),false);assert.equal(regex.test('#一键探索派遣'),false)})
+
+test('three failed report deliveries do not freeze tomorrow schedule',async()=>{
+ const f=fixture();let runs=0,sends=0;const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared:{queue:Promise.resolve(),running:false},resolveIdentity:async()=>identity,run:async()=>{runs++;return {status:'completed'}},sendReport:async()=>{sends++;return false}})
+ await s.enable({selfId:'9',senderId:'42'},identity,'08:01');f.now+=60000;await s.tick();f.now+=300000;await s.tick();f.now+=300000;await s.tick();assert.equal(f.subscriptions[0].job.state,'delivery_failed');assert.equal(sends,3);f.now=start+86400000+60000;await s.tick();assert.equal(runs,2)
+})
+test('automatic step guard rechecks UID after the initial lookup',async()=>{
+ const f=fixture();let fresh={...identity},guard
+ const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared:{queue:Promise.resolve(),running:false},resolveIdentity:async()=>fresh,run:async(i,opts)=>{fresh={...identity,uid:'100000002'};guard=await opts.canContinue();return {status:'stopped'}},sendReport:async()=>true})
+ await s.enable({selfId:'9',senderId:'42'},identity,'08:01');f.now+=60000;await s.tick();assert.equal(guard,false)
+})
+
+test('disabled schedule can still reconcile pending work without dispatching more',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
+ const g=fixture({record:f.record});const r=await g.run(identity,{recoveryOnly:true,canContinue:async()=>false})
+ assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(r.steps.craft.state,'done');assert.equal(r.steps.expedition,undefined)
+})
+test('missing credentials preserve the pending operation in the response',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
+ const g=fixture({record:f.record,credentials:'凭据缺失'});const r=await g.run(identity)
+ assert.equal(r.status,'pending');assert.equal(r.steps.craft.state,'pending');assert.equal(g.calls.length,0)
+})
+test('daily completion from a different game day cannot finish routine',async()=>{
+ const f=fixture({results:{daily:{...ok.daily,day:'2026-12-03'}}});const r=await f.run(identity)
+ assert.equal(r.status,'pending');assert.equal(r.steps.daily.state,'pending');assert.match(r.steps.daily.message,/日期/)
+})
+test('damaged completed journal is not returned as successful',async()=>{
+ const f=fixture({record:{uid:identity.uid,owner:identity.owner,day:'2026-12-04',status:'completed',steps:{}}});const r=await f.run(identity)
+ assert.equal(r.status,'pending');assert.equal(f.calls.length,0)
+})
+
+test('done step lacking successful evidence never authorizes next mutation',async()=>{
+ const f=fixture({record:{uid:identity.uid,owner:identity.owner,day:'2026-12-04',status:'stopped',steps:{craft:{state:'done',result:{status:'unknown',completed:false}}}}});const r=await f.run(identity)
+ assert.equal(r.status,'pending');assert.equal(f.calls.length,0)
+})

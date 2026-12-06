@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import crypto from 'node:crypto'
+import YAML from 'yaml'
+import { validCraftResult } from '../model/resinCraft.js'
+import {createGameOperationQueue} from '../model/gameOperationQueue.js'
+const raw=await fs.readFile(new URL('../model/resinCraftClient.js',import.meta.url),'utf8')
+const source=raw.replace(/^import .*$/gm,'').replace('export async function craftResin','async function craftResin')
+const args={uid:'102515702',owner:'7',userId:'42',ck:'ltuid=7;',count:1,eventKey:'message-1'}
+function result(options,status='not_sent'){return {uid:Number(options.uid),count:options.craftCount,requestId:options.requestId,completed:false,status,message:'checked'}}
+async function harness(fn,entry={stoken:'local-token',mid:'local-mid',stuid:'7'}){
+ const cwd=process.cwd(),tmp=await fs.mkdtemp(path.join(os.tmpdir(),'resin-client-'));process.chdir(tmp);delete globalThis[Symbol.for('genshin.balance.api.runtime.v1')]
+ await fs.mkdir('plugins/xiaoyao-cvs-plugin/data/yaml',{recursive:true});await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml',YAML.stringify({'102515702':entry}))
+ const calls=[];let reply=options=>result(options)
+ const queue=createGameOperationQueue({maxWaitMs:1000})
+ const run=new Function('fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validCraftResult','runGameOperation','isGameOperationOwner',source+';return craftResin')(fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async options=>{calls.push(options);return reply(options)},validCraftResult,queue.run,queue.isOwner)
+ try{await fn({run,calls,queue,setReply:f=>reply=f,tmp})}finally{process.chdir(cwd);delete globalThis[Symbol.for('genshin.balance.api.runtime.v1')];await fs.rm(tmp,{recursive:true,force:true})}
+}
+test('missing same-UID login ticket never calls network or start reply',()=>harness(async({run,calls})=>{let starts=0;const r=await run({...args,onStart:()=>starts++});assert.match(r.message,/#扫码登录/);assert.equal(starts,0);assert.equal(calls.length,0)},{}))
+test('binding changed during queue wait prevents craft dispatch',()=>harness(async({run,calls})=>{let starts=0;const r=await run({...args,canContinue:()=>false,onStart:()=>starts++});assert.match(r.message,/排队期间/);assert.equal(starts,0);assert.equal(calls.length,0)}))
+test('failed warning reply prevents dispatch',()=>harness(async({run,calls})=>{await run({...args,onStart:()=>false});assert.equal(calls.length,0)}))
+test('duplicate message id and module reload reuse persisted outcome',()=>harness(async({run,calls})=>{await run(args);await run(args);assert.equal(calls.length,1)}))
+test('uncertain result checks original request without sending requested new count',()=>harness(async({run,calls,setReply})=>{setReply(o=>result(o,'unknown'));await run(args);setReply(o=>result(o));const r=await run({...args,count:3,eventKey:'message-2'});assert.equal(calls.length,5);assert.equal(calls.filter(x=>x.mode==='craft').length,1);assert.ok(calls.slice(1).every(x=>x.mode==='craft_status'&&x.requestId===calls[0].requestId&&x.craftCount===1));assert.match(r.message,/仅核查/)}))
+test('same-account craft joins the queue and waits for its turn',()=>harness(async({run,calls,queue})=>{let release,queued=0;const held=queue.run({identity:'gs:7:102515702',kind:'hold'},()=>new Promise(r=>{release=r}));while(!release)await new Promise(r=>setImmediate(r));const waiting=run({...args,onQueued:()=>queued++});await new Promise(r=>setImmediate(r));await new Promise(r=>setTimeout(r,25));assert.equal(calls.length,0);assert.equal(queued,1);release();await held;await waiting;assert.equal(calls.length,1)}))
+test('verified success clears old currency cache',()=>harness(async({run,setReply})=>{await fs.mkdir('data/genshin-balance/cache',{recursive:true});await fs.writeFile('data/genshin-balance/cache/102515702.json','{}');setReply(o=>({...result(o),status:'verified_success',completed:true,queried_at:new Date().toISOString(),before:{original_resin:66,crystal_core:2,mora:1000,condensed_resin:0},after:{original_resin:6,crystal_core:1,mora:900,condensed_resin:1}}));const r=await run(args);assert.equal(r.completed,true);await assert.rejects(fs.access('data/genshin-balance/cache/102515702.json'))}))
+
+function confirmed(o){return {...result(o),status:'server_confirmed',completed:true,queried_at:new Date().toISOString(),confirmation:{retcode:0,combineId:22007,count:o.craftCount,productId:220007,unitCount:1}}}
+test('lost reply is recovered automatically using status-only request',()=>harness(async({run,calls,setReply})=>{
+ setReply(o=>o.mode==='craft'?{completed:false}:confirmed(o));const r=await run(args);assert.equal(r.status,'server_confirmed');assert.equal(calls.length,2);assert.equal(calls[1].mode,'craft_status');assert.equal(calls[1].requestId,calls[0].requestId);assert.equal(calls.filter(x=>x.mode==='craft').length,1)
+}))
+test('server-confirmed success without synced inventory is reported as success',()=>harness(async({run,calls,setReply})=>{setReply(confirmed);const r=await run(args);assert.equal(r.completed,true);assert.equal(r.after,undefined);assert.equal(calls.length,1)}))
+test('cache cleanup failure cannot downgrade confirmed consumption',()=>harness(async({run,setReply})=>{await fs.mkdir('data/genshin-balance/cache/102515702.json',{recursive:true});setReply(confirmed);const r=await run(args);assert.equal(r.completed,true);assert.equal(r.status,'server_confirmed')}))
+
+test('status-only recovery never crafts even if local pending file is missing',()=>harness(async({run,calls})=>{await run({...args,checkOnly:true});assert.deepEqual(calls.map(o=>o.mode),['craft_status'])}))
+
+test('thrown connection error queries original result instead of resending',()=>harness(async({run,calls,setReply})=>{
+ setReply(o=>{if(o.mode==='craft')throw Error('connection reset');return confirmed(o)})
+ const r=await run(args);assert.equal(r.completed,true);assert.deepEqual(calls.map(o=>o.mode),['craft','craft_status']);assert.equal(calls[0].requestId,calls[1].requestId)
+}))

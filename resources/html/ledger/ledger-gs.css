@@ -58,3 +58,36 @@ h2{font-size:22px;font-weight:normal;color:#4c5b7f;display:flex;align-items:cent
 footer{display:flex;justify-content:space-between;color:#a8afc2;font-size:11px;margin-top:29px;padding-top:16px;border-top:1px solid #edf0f8;letter-spacing:.5px}footer>span:first-child{color:#a99bc2}
 .ledger-brand{font-family:Arial,sans-serif;text-align:center;font-size:11px;line-height:1.5;color:#aab4ca;padding:0 0 16px;letter-spacing:1px}
 .container>.copyright{display:none}
+
+/* 数据卡片：无方向偏移的四边外阴影。 */
+.wish-summary, .character-caption, .wallet-item, .income-item {
+  box-shadow: 0 0 12px 1px rgba(70, 91, 128, 0.18), 0 0 3px rgba(70, 91, 128, 0.10);
+}
+
+/* 将主余额、今日收入和来源数据也放入独立卡片。 */
+.cover { height: 458px; }
+.history-cover { height: 410px; }
+.primary-balance-card { margin-top: 18px; width: max-content; min-width: 206px; padding: 10px 14px 12px; border-radius: 15px; background: rgba(255,255,255,.83); box-shadow: 0 0 12px 1px rgba(70, 91, 128, 0.18), 0 0 3px rgba(70, 91, 128, 0.10); }
+.primary-balance-card .gem-label { margin-top: 0; }
+.primary-balance-card .gem-number { margin-top: 4px; font-size: 62px; line-height: 1.08; }
+.wish-summary { margin-top: 12px; width: max-content; min-width: 206px; max-width: 245px; padding: 10px 14px 11px; }
+.wish-top { gap: 9px; margin-bottom: 4px; font-size: 14px; }
+.wish-top strong { font-size: 27px; }
+.wish-star { display: none; }
+.identity { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.status { padding: 5px 8px; border-radius: 8px; background: #f4f7fc; box-shadow: 0 0 6px 1px rgba(70, 91, 128, 0.18); }
+.today-line { padding: 15px 18px; margin: 18px 0 24px; background: #f5f8fd; border-radius: 13px; flex-wrap: wrap; row-gap: 8px; box-shadow: 0 0 12px 1px rgba(70, 91, 128, 0.18), 0 0 3px rgba(70, 91, 128, 0.10); }
+.source-row { padding: 13px 16px; border-radius: 12px; background: #f7f9fd; box-shadow: 0 0 6px 1px rgba(70, 91, 128, 0.18); grid-template-columns: 110px minmax(0,1fr) 43px 65px; }
+
+/* 收入来源共用一个容器，行项目不再各自成卡。 */
+.sources{gap:0;padding:4px 16px;border-radius:13px;background:#f7f9fd;box-shadow:0 0 12px 1px rgba(70,91,128,.16),0 0 3px rgba(70,91,128,.08)}
+.source-row{padding:12px 0;border:0;border-radius:0;background:transparent;box-shadow:none;grid-template-columns:110px minmax(0,1fr) 43px 65px}
+.source-row+.source-row{border-top:1px solid #e9edf5}
+.source-row:last-child{border-bottom:0}
+.wallet-icon{position:static;display:block;flex:0 0 auto;width:26px;height:26px;right:auto;top:auto;opacity:1;transform:none;object-fit:contain;margin:0}
+.wallet-item .resource-label{padding-right:0;gap:6px}
+.holdings .status{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+
+
+/* 双倍栅格输出：聊天窗口缩放显示时文字和细线更清楚。 */
+.container { zoom: 2; }

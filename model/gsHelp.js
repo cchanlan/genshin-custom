@@ -1,14 +1,14 @@
 import {helpGroups} from './gsHelpCatalog.js'
 
 const moduleMeta = {
- daily: {key:'日常',description:'体力、余额与原石星琼统计',icon:'树脂',tips:[1]},
- account: {key:'账号',description:'UID绑定、Cookie与主子账号',icon:'绑定账号',tips:[1,2]},
+ daily: {key:'日常',description:'体力、余额、合成、派遣与一条龙',icon:'树脂',tips:[1,2]},
+ account: {key:'账号',description:'UID绑定、Cookie与主子账号',icon:'绑定账号',tips:[1,3]},
  roles: {key:'角色',description:'角色武器、地图探索与挑战',icon:'role',tips:[0]},
  growth: {key:'养成',commandKey:'养成指南',description:'材料计算、攻略与角色别名',icon:'weapon',tips:[0]},
- gacha: {key:'记录',description:'祈愿跃迁记录、统计与导入导出',icon:'纠缠之缘',tips:[2]},
- news: {key:'资讯',commandKey:'资讯指南',description:'公告推送、资源盘点与兑换码',icon:'米游社',tips:[3]},
+ gacha: {key:'记录',description:'祈愿跃迁记录、统计与导入导出',icon:'纠缠之缘',tips:[3]},
+ news: {key:'资讯',commandKey:'资讯指南',description:'公告推送、资源盘点与兑换码',icon:'米游社',tips:[4]},
  extra: {key:'玩法',description:'模拟抽卡、七圣召唤与生日留影',icon:'paimon',tips:[0]},
- billing: {key:'账单',description:'充值消费记录与账单更新',icon:'ledger',tips:[2]},
+ billing: {key:'账单',description:'充值消费记录与账单更新',icon:'ledger',tips:[3]},
  admin: {key:'管理',description:'用户维护、公共查询与手动任务',icon:'打卡',tips:[]},
 }
 export const helpModules = helpGroups.map((group,index)=>({
@@ -24,7 +24,8 @@ export function parseGsHelpTopic(message='') {
 }
 export const helpTips = [
  '把示例中的角色、UID、序号、数量和时间换成自己的值。“/”分隔的是可选写法，不必一起发送。',
- '本人查询需绑定对应UID和Cookie；余额查询还需同UID登录凭据，缺少时按提示私聊 #扫码登录（逍遥插件提供）。余额查询会登录游戏，可能使同账号在线游戏下线。',
+ '本人功能需对应UID、Cookie及同UID登录凭据；缺少时按提示绑定或私聊 #扫码登录（逍遥插件提供）。余额与游戏操作会登录游戏，可能使同账号在线游戏下线。',
+ '自动一条龙按北京时间每日执行，04:00换日；03:48至03:59不开始新任务。同UID当天共用进度，未确认只核查原请求，报告发回开启位置。',
  'Cookie、抽卡记录和账单查询链接请私聊发送。导入JSON记录时，先发送 #导入记录，再上传文件或文件链接；查询链接需属于当前本人账号。',
  '资讯游戏前缀：原神、星铁、崩坏三/崩三、绝区零、崩坏二/崩二/崩坏学园二、未定/未定事件簿。“官方”前缀仅用于公告列表查询。',
 ]

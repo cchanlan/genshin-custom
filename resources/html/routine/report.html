@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="stylesheet" href="{{_res_path}}html/routine/report.css"></head>
+<body><main id="container" class="report {{if !success}}incomplete{{/if}}">
+ <section class="hero">
+  <div class="constellation"><span>✧</span><i></i><b>✦</b><em>✧</em></div>
+  <img class="furina" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+  <header><span>GENSHIN IMPACT <b>✦</b> 冒险手记</span><span>UID {{uid}}</span></header>
+  <div class="hero-copy"><div class="chapter">DAILY JOURNEY / {{day}}</div><h1>原神一条龙</h1><div class="status"><span>✦</span> {{if success}}今日任务已完成{{else}}进度已保存{{/if}}</div><p>{{title}}</p></div>
+  <div class="character-name">芙宁娜 <span>FURINA</span></div>
+ </section>
+ <section class="content">
+  <div class="intro"><h2>今日冒险收获</h2><span>{{finished}} · 执行 {{duration}}</span></div>
+  <div class="summary"><div><img src="{{_res_path}}img/icon/树脂.png"><span>浓缩树脂</span><strong>{{condensed}}<small>个</small></strong></div><div><span class="resin-star">✧</span><span>消耗原粹树脂</span><strong>{{resin}}<small>点</small></strong></div></div>
+  <div class="steps">{{each rows row}}<article class="step {{row.className}}"><div class="step-number">{{row.number}}</div><div class="step-body"><div class="step-heading"><h3>{{row.name}}</h3><span>{{row.state}}</span></div><p>{{row.message}}</p></div><time>{{row.time}}</time></article>{{/each}}</div>
+  <div class="closing"><span>✦</span><div>{{note}}</div></div>
+  <footer><span>每一份日常，都通往下一场冒险。</span><b>Genshin</b></footer>
+ </section>
+</main></body></html>

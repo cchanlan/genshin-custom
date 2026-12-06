@@ -5,12 +5,14 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {helpGroups,helpCoverage} from '../model/gsHelpCatalog.js'
 import {gsHelpRule,gsHelpData,gsHelpText,helpModules,parseGsHelpTopic} from '../model/gsHelp.js'
+import {craftRule} from '../model/resinCraft.js'
+import {routineRule} from '../model/genshinRoutine.js'
 const root=new URL('../',import.meta.url),classes=new Map(),rules=[]
 const segment={button:()=>({type:'button'})}
 globalThis.segment=segment
 globalThis.logger={warn(){}}
 class Plugin{constructor(options){Object.assign(this,options)}}
-const scope={User:class{},plugin:Plugin,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
+const scope={User:class{},plugin:Plugin,craftRule,routineRule,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,createRoutineScheduler:()=>({tick(){}}),process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
 for(const file of (await fs.readdir(new URL('apps/',root))).filter(f=>f.endsWith('.js'))){
  const text=await fs.readFile(new URL('apps/'+file,root),'utf8'),start=text.search(/export class /)
  assert.ok(start>=0,file+' class export required for route inventory')
@@ -35,7 +37,7 @@ test('every active rule has a documented example or an explicit passive explanat
 })
 test('all old standalone help handlers are removed',()=>{
  for(const id of helpCoverage.removedHelp){assert.equal(rules.some(r=>r.id===id),false);const [file,fn]=id.split('.');assert.equal(typeof classes.get(file).instance[fn],'undefined')}
- for(const command of ['#记录帮助','#抽卡帮助','#安卓帮助','#苹果帮助','#电脑帮助','#pc帮助','#ios帮助','#体力帮助','#Cookie帮助','#攻略帮助','#攻略说明','#充值记录帮助','#消费统计帮助'])assert.equal(rules.some(r=>r.regex.test(command)),false,command+' still registered')
+ for(const command of ['#合成体力帮助','#合成体力 帮助','#探索派遣帮助','#一键委托帮助','#原神一条龙帮助','#记录帮助','#抽卡帮助','#安卓帮助','#苹果帮助','#电脑帮助','#pc帮助','#ios帮助','#体力帮助','#Cookie帮助','#攻略帮助','#攻略说明','#充值记录帮助','#消费统计帮助'])assert.equal(rules.some(r=>r.regex.test(command)),false,command+' still registered')
 })
 test('main and module commands exclusively match the help route',()=>{
  assert.deepEqual(rules.filter(r=>r.regex.test('#原神帮助')).map(r=>r.id),['gsHelp.help'])
@@ -56,7 +58,7 @@ test('main contains navigation only; each module owns exactly its catalog entrie
  const merged=[]
  for(const m of helpModules){const page=gsHelpData(m.id);assert.equal(page.mode,'module');assert.equal(page.groups.length,1);assert.equal(page.groups[0].id,m.id);assert.deepEqual(page.modules,[]);merged.push(...page.groups[0].entries);assert.ok(page.tips.length<=2)}
  assert.deepEqual(merged,entries);assert.equal(gsHelpData('unknown'),null)
- assert.ok(!gsHelpText().includes('#原石 / *星琼'));assert.ok(gsHelpText('daily').includes('#原石 / *星琼'));assert.ok(!gsHelpText('daily').includes('#配置ck'))
+ assert.ok(!gsHelpText().includes('#合成体力+3'));assert.ok(gsHelpText('daily').includes('#合成体力+3'));assert.ok(!gsHelpText('daily').includes('#配置ck'))
 })
 test('interactive bind UID entry points retained outside registered rules',async()=>{
  const {Handler}=classes.get('user')
@@ -102,5 +104,5 @@ test('different module render jobs have separate output paths',async()=>{
 test('command badge is removed and live help hints use the renamed entry',async()=>{
  const html=await fs.readFile(new URL('resources/html/gsHelp/index.html',root),'utf8'),css=await fs.readFile(new URL('resources/html/gsHelp/index.css',root),'utf8')
  assert.ok(!html.includes('help-command'));assert.ok(!css.includes('.help-command'));assert.ok(!html.includes('#gs帮助'));assert.ok(!html.includes('#genshin'));assert.ok(!html.includes('发送模块指令，查看对应说明'))
- for(const rel of ['apps/payLog.js','apps/strategy.js','apps/takeBirthdayPhoto.js','model/mys/mysInfo.js','model/user.js','model/gachaLog.js'])assert.ok(!(await fs.readFile(new URL(rel,root),'utf8')).includes('#gs帮助'),rel)
+ for(const rel of ['apps/genshinRoutine.js','apps/resinCraft.js','apps/payLog.js','apps/strategy.js','apps/takeBirthdayPhoto.js','model/mys/mysInfo.js','model/user.js','model/gachaLog.js'])assert.ok(!(await fs.readFile(new URL(rel,root),'utf8')).includes('#gs帮助'),rel)
 })

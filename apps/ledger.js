@@ -103,7 +103,7 @@ export class ledger extends plugin {
       data.showBalance = current
     }
     return this.reply([
-      await this.renderImg('genshin', `html/ledger/ledger-${data.game}`, data, { retType: 'base64' }),
+      await this.renderImg('genshin', `html/ledger/ledger-${data.game}`, data, { retType: 'base64', imgType: 'png' }),
       this.button,
     ])
   }
