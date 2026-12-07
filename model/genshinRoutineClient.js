@@ -23,7 +23,7 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true } catch { return false }
 }
 export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false}={}) {
@@ -56,7 +56,11 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(!record) record={version:1,uid:String(identity.uid),owner:String(identity.owner),day:today,runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{}}
    record.message=''
    session=sessionFactory()
-   for(const name of keys) {
+   // Resolve every uncertain request before creating any new operation, even
+   // when an earlier step safely failed and later steps were allowed to run.
+   const pendingKeys=keys.filter(name=>record.steps[name]?.state==='pending')
+   const executionOrder=[...pendingKeys,...keys]
+   for(const name of executionOrder) {
     let step=record.steps[name]
     if(step?.state==='done') continue
     const recovering=step?.state==='pending'
@@ -86,21 +90,23 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
       }})
     } catch {response={status:'unknown',message:'请求结果暂未确认，再次发送 #原神一条龙 只核查原请求。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
-    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
-    const wrongDay=name==='daily'&&result.completed&&result.day!==record.day
+    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    const wrongDay=(name==='daily'||name==='craft'&&result.status==='routine_ready')&&result.completed&&result.day!==record.day
     if(wrongDay){result.completed=false;result.status='unknown';result.message='返回的委托日期与本次任务不一致，已停止并保留待核查记录。'}
     const done=stepComplete(name,result)
-    const safeFailure=['not_sent','blocked','server_rejected'].includes(result.status) && !result.completed && !result.claimed && !result.crafted && !result.stages && !result.bonus
+    const safeFailure=['not_sent','blocked','server_rejected'].includes(result.status) && !result.completed && !result.claimed && !result.redispatched && !result.crafted && !result.stages && !result.bonus
     step.state=done?'done':safeFailure?'failed':'pending';step.result=result;step.message=stepText(name,result);step.finishedAt=clock()
     record.lastFinishedAt=clock();record.updatedAt=clock();record.status=done?'running':step.state==='pending'?'pending':'stopped'
     await store.save(id,record)
-    if(!done || recovering) {
-     // Recovery never starts a second mutation in the same invocation.
-     if(recovering && done && keys.some(k=>record.steps[k]?.state!=='done')) record.message='上次结果已核实；再次发送 #原神一条龙 可继续剩余步骤，已完成的不重做。'
-     break
-    }
+    if(recovering){
+     if(!done&&!safeFailure)break
+     if(recoveryOnly||record.day!==gameDay(clock())){record.status=done?'stopped':record.status;record.message='上次结果已核实，本次仅核查进度；再次发送一条龙可继续未完成步骤。';break}
+     // Only a definitive no-mutation/rejection may get a new request id.
+     if(safeFailure)continue
+    }else if(!done&&!(safeFailure&&session.canContinue?.()))break
    }
    if(keys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt ||= clock();record.message=''}
+   if(record.status==='running')record.status=keys.some(k=>record.steps[k]?.state==='pending')?'pending':'stopped'
    record.updatedAt=clock();await store.save(id,record)
    return record
   } catch {

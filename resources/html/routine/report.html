@@ -9,8 +9,8 @@
   <div class="character-name">芙宁娜 <span>FURINA</span></div>
  </section>
  <section class="content">
-  <div class="intro"><h2>今日冒险收获</h2><span>{{finished}} · 执行 {{duration}}</span></div>
-  <div class="summary"><div><img src="{{_res_path}}img/icon/树脂.png"><span>浓缩树脂</span><strong>{{condensed}}<small>个</small></strong></div><div><span class="resin-star">✧</span><span>消耗原粹树脂</span><strong>{{resin}}<small>点</small></strong></div></div>
+  <div class="intro"><h2>本次冒险收获</h2><span>{{finished}} · 执行 {{duration}}</span></div>
+  <div class="summary"><div><img src="{{_res_path}}img/icon/树脂.png"><span>本次合成浓缩</span><strong>{{condensed}}<small>个</small></strong></div><div><span class="resin-star">✧</span><span>消耗原粹树脂</span><strong>{{resin}}<small>点</small></strong></div></div>
   <div class="steps">{{each rows row}}<article class="step {{row.className}}"><div class="step-number">{{row.number}}</div><div class="step-body"><div class="step-heading"><h3>{{row.name}}</h3><span>{{row.state}}</span></div><p>{{row.message}}</p></div><time>{{row.time}}</time></article>{{/each}}</div>
   <div class="closing"><span>✦</span><div>{{note}}</div></div>
   <footer><span>每一份日常，都通往下一场冒险。</span><b>Genshin</b></footer>

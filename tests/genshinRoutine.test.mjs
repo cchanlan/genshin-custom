@@ -13,7 +13,7 @@ function fixture(options={}) {
  let now=options.now??start,record=clone(options.record),saved=0,subs=[]
  const calls=[],waits=[],queue=createGameOperationQueue({maxWaitMs:1000}),store={load:async()=>clone(record),save:async(id,r)=>{saved++;if(options.failSave===saved)throw Error('disk full');record=clone(r)},archive:async()=>{},subscriptions:async()=>clone(subs),saveSubscriptions:async r=>{subs=clone(r)}}
  const actions=Object.fromEntries(Object.keys(ok).map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};return clone(options.results?.[name]??{...ok[name],...(name==='daily'?{day:gameDay(now)}:{})})}]))
- const run=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{waits.push(ms);now+=ms},queue:queue.run,actions,checkCredentials:async()=>options.credentials||'',supports:async()=>options.supports!==false})
+ const run=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{waits.push(ms);now+=ms},queue:queue.run,actions,...(options.sessionFactory?{sessionFactory:options.sessionFactory}:{}),checkCredentials:async()=>options.credentials||'',supports:async()=>options.supports!==false})
  return {run,store,calls,waits,queue,get record(){return record},get now(){return now},set now(n){now=n},get subscriptions(){return subs}}
 }
 for(const ending of ['原神一条龙','原神自动一条龙'])for(const sep of ['','+',' + '])test('enable alias '+ending+' '+sep,()=>{
@@ -124,4 +124,68 @@ test('damaged completed journal is not returned as successful',async()=>{
 test('done step lacking successful evidence never authorizes next mutation',async()=>{
  const f=fixture({record:{uid:identity.uid,owner:identity.owner,day:'2026-12-04',status:'stopped',steps:{craft:{state:'done',result:{status:'unknown',completed:false}}}}});const r=await f.run(identity)
  assert.equal(r.status,'pending');assert.equal(f.calls.length,0)
+})
+
+const progressResult=(crafted=0,reason='points_ready')=>({completed:true,status:'routine_ready',count:3,crafted,reason,priorCount:0,stock:0,day:'2026-12-04'})
+test('independent progress can skip craft without claiming a new 180 resin consumption',async()=>{
+ const f=fixture({results:{craft:progressResult()}});const r=await f.run(identity);assert.equal(r.status,'completed');assert.equal(r.steps.craft.result.crafted,0);const image=routineReport(r);assert.equal(image.condensed,'0');assert.equal(image.resin,'0');assert.match(image.rows[0].message,/不再合成/)
+})
+test('supplemented craft reports its actual quantity and cost',async()=>{
+ const f=fixture({results:{craft:{...progressResult(1,'supplement'),priorCount:2,stock:1}}});const r=await f.run(identity);assert.equal(r.status,'completed');const image=routineReport(r);assert.equal(image.condensed,'1');assert.equal(image.resin,'60');assert.match(image.rows[0].message,/补合 1 个/)
+})
+test('safe lack of materials does not block later independent steps on a healthy session',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
+ const resumed=fixture({record:r,results:{craft:progressResult(0,'daily_done')}});const done=await resumed.run(identity);assert.equal(done.status,'completed');assert.deepEqual(resumed.calls.map(x=>x.name),['craft'])
+})
+test('unknown craft still blocks later actions even with a healthy transport',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft'])
+})
+test('manual rerun reconciles confirmed craft then continues remaining steps in the same invocation',async()=>{
+ const first=fixture({results:{craft:{status:'unknown',completed:false}}});await first.run(identity);const f=fixture({record:first.record});const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['craft',true],['expedition',false],['daily',false]])
+})
+test('safe recovery failure retries with a new id once, unknown retry cannot loop',async()=>{
+ const first=fixture({results:{craft:{status:'unknown',completed:false}}});await first.run(identity);let n=0
+ const f=fixture({record:first.record,results:{craft:{status:'not_sent',completed:false}},hook:async(name,opts)=>{if(name==='craft'&&++n===2)throw Error('connection lost')}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.equal(f.calls.length,2);assert.equal(f.calls[0].options.checkOnly,true);assert.equal(f.calls[1].options.checkOnly,false);assert.notEqual(f.calls[0].options.eventKey,f.calls[1].options.eventKey)
+})
+test('adaptive craft from a different day cannot complete the task',async()=>{
+ const f=fixture({results:{craft:{...progressResult(),day:'2026-12-03'}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.equal(f.calls.length,1)
+})
+
+const failedThenPending=()=>({version:1,uid:identity.uid,owner:identity.owner,day:'2026-12-04',runId:'offline-audit',status:'pending',steps:{craft:{state:'failed',attempt:1,eventKey:'old-craft',result:{status:'not_sent',completed:false}},expedition:{state:'pending',attempt:1,eventKey:'old-expedition',userId:identity.userId,result:{status:'unknown',completed:false}}}})
+test('pending later step must be reconciled before retrying an earlier safe failure',async()=>{
+ const f=fixture({record:failedThenPending(),sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})});const r=await f.run(identity)
+ assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true],['craft',false],['daily',false]])
+ assert.equal(r.status,'completed')
+})
+test('unknown later step prevents any fresh craft even when earlier craft safely failed',async()=>{
+ const f=fixture({record:failedThenPending(),results:{expedition:{status:'unknown',completed:false}},sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})});const r=await f.run(identity)
+ assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true]])
+ assert.equal(r.steps.craft.state,'failed');assert.equal(r.status,'pending')
+})
+test('recovery-only still checks pending later step behind a failed earlier step',async()=>{
+ const f=fixture({record:failedThenPending()});const r=await f.run(identity,{recoveryOnly:true})
+ assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true]])
+ assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.craft.state,'failed')
+})
+test('cross-day recovery checks later pending result without starting earlier work',async()=>{
+ const f=fixture({record:failedThenPending(),now:start+86400000});const r=await f.run(identity)
+ assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true]])
+ assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.expedition.state,'done')
+})
+
+test('all 64 saved step combinations reconcile uncertainty before any new operation',async()=>{
+ const names=['craft','expedition','daily'],states=['absent','done','failed','pending']
+ for(const craft of states)for(const expedition of states)for(const daily of states){
+  const chosen={craft,expedition,daily},steps={}
+  for(const name of names){const state=chosen[name];if(state!=='absent')steps[name]={state,attempt:1,eventKey:'matrix-'+name,userId:identity.userId,result:state==='done'?clone(ok[name]):{status:state==='failed'?'not_sent':'unknown',completed:false}}}
+  const record={version:1,uid:identity.uid,owner:identity.owner,day:'2026-12-04',runId:'matrix',status:'stopped',steps}
+  const f=fixture({record,sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})}),r=await f.run(identity)
+  const pending=names.filter(name=>chosen[name]==='pending'),fresh=names.filter(name=>['failed','absent'].includes(chosen[name]))
+  assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[...pending.map(n=>[n,true]),...fresh.map(n=>[n,false])],JSON.stringify(chosen));assert.equal(r.status,'completed')
+  if(pending.length){
+   const g=fixture({record,results:{[pending[0]]:{status:'unknown',completed:false}},sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})})
+   const stopped=await g.run(identity);assert.deepEqual(g.calls.map(x=>[x.name,x.options.checkOnly]),[[pending[0],true]],JSON.stringify(chosen));assert.equal(stopped.status,'pending')
+   const h=fixture({record}),recovered=await h.run(identity,{recoveryOnly:true});assert.ok(h.calls.length>0);assert.ok(h.calls.every(x=>x.options.checkOnly));assert.notEqual(recovered.status,'running')
+  }
+ }
 })

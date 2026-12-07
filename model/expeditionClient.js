@@ -9,7 +9,6 @@ import { runGameOperation, isGameOperationOwner } from './gameOperationQueue.js'
 const shared = globalThis[Symbol.for('genshin.balance.api.runtime.v1')] ||= { cooldown: new Map() }
 const root = path.resolve('data/genshin-expedition')
 const hash = value => crypto.createHash('sha256').update(value).digest('hex')
-const failure = message => ({ completed: false, status: 'not_sent', message })
 const uncertain = () => ({ completed: false, status: 'unknown', message: '派遣结果暂未确认，请先在游戏内核对。再次发送指令只会核查原请求，不会重复领取或派遣。' })
 async function read(file) { try { return JSON.parse(await fs.readFile(file, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return null; throw e } }
 async function save(file, value) {
@@ -20,6 +19,9 @@ async function save(file, value) {
   await fs.rename(tmp, file)
 }
 export async function runExpedition({ uid, owner, ck, device, userId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
+  let reconciling = checkOnly
+  // Local preflight failures say nothing about an older operation's outcome.
+  const failure = message => ({ completed: false, status: reconciling ? 'unknown' : 'not_sent', message })
   uid = String(uid); owner = String(owner); userId = String(userId)
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('探索派遣目前仅支持原神国服官服。')
   if (!/^\d{1,20}$/.test(owner) || !/^\d{1,20}$/.test(userId) || typeof ck !== 'string') return failure('请先绑定本人UID，并私聊机器人发送 #扫码登录。')
@@ -53,6 +55,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, eventKey =
       try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', userId + '.yaml'), 'utf8'))?.[uid] } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未开始操作；请重新登录后再试。')
       const pending = await read(pendingFile)
+      reconciling ||= !!pending
       const newId = eventKey ? hash(userId + ':' + identity + ':' + eventKey) : crypto.randomBytes(32).toString('hex')
       const requestId = pending?.requestId || newId
       if (!/^[a-f0-9]{64}$/.test(requestId)) return uncertain()

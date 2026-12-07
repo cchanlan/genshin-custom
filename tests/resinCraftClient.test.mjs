@@ -40,3 +40,13 @@ test('thrown connection error queries original result instead of resending',()=>
  setReply(o=>{if(o.mode==='craft')throw Error('connection reset');return confirmed(o)})
  const r=await run(args);assert.equal(r.completed,true);assert.deepEqual(calls.map(o=>o.mode),['craft','craft_status']);assert.equal(calls[0].requestId,calls[1].requestId)
 }))
+
+test('recovery cancellation cannot declare the original request unsent',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true,canContinue:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+}))
+test('recovery with missing credentials preserves uncertainty',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+},{}))
+test('failed recovery notification cannot declare the original request unsent',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true,onCheck:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+}))

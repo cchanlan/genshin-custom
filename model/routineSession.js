@@ -12,13 +12,13 @@ export function createRoutineSession({transport=runBalanceSession}={}) {
    if(closed||ended)return unknown()
    if(current||!order.includes(options.mode))return unknown()
    if(firstIdentity&&firstIdentity!==String(options.owner)+':'+String(options.uid))return unknown()
-   if(lastMode&&order.indexOf(options.mode)!==order.indexOf(lastMode)+1)return unknown()
+   if(lastMode&&order.indexOf(options.mode)<=order.indexOf(lastMode))return unknown()
    try {if(await options.beforeConnect?.()===false)return {completed:false,status:'not_sent',message:'账号或登录状态已变更，本次未开始后续步骤。'}}catch{return {completed:false,status:'not_sent',message:'登录状态检查未完成，本次未开始后续步骤。'}}
    const result=new Promise(resolve=>{current={...descriptor(options),resolve}})
    const next=descriptor(options);lastMode=options.mode
    if(!job){
     firstIdentity=String(options.owner)+':'+String(options.uid)
-    job=Promise.resolve().then(()=>transport({...options,mode:'routine',routineStep:next,onRoutineStep:async payload=>{
+    job=Promise.resolve().then(()=>transport({...options,mode:'routine',routineStep:next,progressAware:true,onRoutineStep:async payload=>{
      if(!current||payload.step?.requestId!==current.requestId||payload.step?.mode!==current.mode)throw Error('routine response mismatch')
      // Install continuation before resolving; the runner journals this result before offering the next step.
      const continuation=new Promise(resolve=>{offerNext=resolve})
@@ -29,6 +29,7 @@ export function createRoutineSession({transport=runBalanceSession}={}) {
    }else if(offerNext){const offer=offerNext;offerNext=null;offer(next)}else{resolveCurrent(unknown())}
    return result
   },
+  canContinue(){return !closed&&!ended&&typeof offerNext==='function'},
   async close(){
    closed=true
    if(offerNext){const offer=offerNext;offerNext=null;offer(null)}

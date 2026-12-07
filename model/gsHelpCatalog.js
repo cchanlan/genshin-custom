@@ -131,8 +131,8 @@ export const helpGroups = [
       },
       {
         "command": "#原神一条龙",
-        "description": "合3个浓缩 → 探索派遣 → 委托领奖，结束出图",
-        "aliases": "180树脂 / 3晶核 / 300摩拉；同日成功步骤不重做",
+        "description": "核对进度，按需补浓缩 → 派遣 → 委托领奖",
+        "aliases": "最多3个；已有进度计入，完成步骤不重做",
         "rules": [
           "genshinRoutine.routine"
         ],

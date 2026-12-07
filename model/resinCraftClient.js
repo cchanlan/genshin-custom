@@ -9,7 +9,6 @@ import { runGameOperation, isGameOperationOwner } from './gameOperationQueue.js'
 const shared = globalThis[Symbol.for('genshin.balance.api.runtime.v1')] ||= { cooldown: new Map() }
 const root = path.resolve('data/genshin-resin-craft')
 const hash = value => crypto.createHash('sha256').update(value).digest('hex')
-const failure = message => ({ completed: false, status: 'not_sent', message })
 const uncertain = () => ({ completed: false, status: 'unknown', message: '合成结果暂未确认，请先在游戏内核对。再次发送指令只会核查原请求，不会重复合成。' })
 async function read(file) { try { return JSON.parse(await fs.readFile(file, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return null; throw e } }
 async function save(file, value) {
@@ -20,6 +19,9 @@ async function save(file, value) {
   await fs.rename(tmp, file)
 }
 export async function craftResin({ uid, owner, ck, device, userId, count, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
+  let reconciling = checkOnly
+  // Local preflight failures say nothing about an older operation's outcome.
+  const failure = message => ({ completed: false, status: reconciling ? 'unknown' : 'not_sent', message })
   uid = String(uid); owner = String(owner); userId = String(userId)
   if (!Number.isInteger(count) || count < 1 || count > 5) return failure('数量须为1～5的整数，例如 #合成体力+1。')
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('合成体力目前仅支持原神国服官服。')
@@ -54,6 +56,7 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
       try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', userId + '.yaml'), 'utf8'))?.[uid] } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未开始操作；请重新登录后再试。')
       const pending = await read(pendingFile)
+      reconciling ||= !!pending
       const newId = eventKey ? hash(userId + ':' + identity + ':' + eventKey) : crypto.randomBytes(32).toString('hex')
       const requestId = pending?.requestId || newId, requestedCount = pending?.count || count
       if (!/^[a-f0-9]{64}$/.test(requestId) || !Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 5) return uncertain()
@@ -80,12 +83,12 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
       let recorded = false
       try { await save(recordFile, result); recorded = true } catch { globalThis.logger?.warn?.('[合成体力] 结果已确认，本机记录待恢复') }
       // Journal cleanup errors must not turn confirmed consumption into failure.
-      if (['verified_success','server_confirmed','reconciled_success'].includes(result.status)) {
+      if (['verified_success','server_confirmed','reconciled_success','routine_ready'].includes(result.status)) {
         // Keep the last balance snapshot until #更新原石 explicitly refreshes it.
         shared.cooldown.delete(identity)
       }
       if (recorded) { try { await fs.rm(pendingFile, { force: true }) } catch { globalThis.logger?.warn?.('[合成体力] 已完成请求的等待记录未清理') } }
-      return checking ? { ...result, message: ['verified_success','server_confirmed','reconciled_success'].includes(result.status) ? result.message : (result.message + '\n本次仅核查上次结果，未发起新的合成。'), replayed: true } : result
+      return checking ? { ...result, message: ['verified_success','server_confirmed','reconciled_success','routine_ready'].includes(result.status) ? result.message : (result.message + '\n本次仅核查上次结果，未发起新的合成。'), replayed: true } : result
     } catch { return dispatched ? uncertain() : failure('合成准备未完成，请稍后再试。') }
   }
 }

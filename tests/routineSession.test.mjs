@@ -34,14 +34,18 @@ test('later binding change stops without another step',async()=>{
  const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));const result=await s.request({...req('expedition','b'),beforeConnect:async()=>false});assert.equal(result.status,'not_sent');await s.close();assert.deepEqual(f.steps,['craft'])
 })
 test('disconnect cannot silently start another login',async()=>{
- const f=fake({failAt:'expedition'}),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request(req('expedition','b'))).status,'unknown');assert.equal((await s.request(req('daily_claim','c'))).status,'unknown');await s.close();assert.deepEqual(f.calls,['routine'])
+ const f=fake({failAt:'expedition'}),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request(req('expedition','b'))).status,'unknown');assert.equal((await s.request(req('craft','c'))).status,'unknown');await s.close();assert.deepEqual(f.calls,['routine'])
 })
 test('failure before the first result remains unknown and read-only recovery is available',async()=>{
  const f=fake({failAt:'craft'}),s=createRoutineSession(f);assert.equal((await s.request(req('craft','a'))).status,'unknown');assert.equal((await s.request(req('craft_status','a'))).status,'not_sent');await s.close();assert.deepEqual(f.calls,['routine','craft_status'])
 })
-test('other account and reordered step are refused on an existing session',async()=>{
- const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request({...req('expedition','b'),owner:'8'})).status,'unknown');assert.equal((await s.request(req('daily_claim','c'))).status,'unknown');await s.close();assert.deepEqual(f.steps,['craft'])
+test('other account and repeated step are refused on an existing session',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request({...req('expedition','b'),owner:'8'})).status,'unknown');assert.equal((await s.request(req('craft','c'))).status,'unknown');await s.close();assert.deepEqual(f.steps,['craft'])
 })
 test('mismatched progress cannot confirm a local pending request',async()=>{
  const s=createRoutineSession({transport:async o=>o.onRoutineStep({step:{...o.routineStep,requestId:'b'.repeat(64)},result:{completed:true}})});assert.equal((await s.request(req('craft','a'))).status,'unknown');await s.close()
+})
+
+test('a saved completed expedition can be skipped between unfinished craft and daily',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal(s.canContinue(),true);await s.request(req('daily_claim','b'));await s.close();assert.equal(s.canContinue(),false);assert.deepEqual(f.steps,['craft','daily_claim'])
 })

@@ -46,3 +46,13 @@ test('matching routine lease can run a nested daily claim without taking another
  await queue.run({identity:'gs:7:102515702',kind:'routine',token},async()=>{await run({...args,claimOnly:true,actionToken:token});assert.equal(calls.length,1);assert.equal(queue.state.active.size,1)})
  assert.equal(queue.state.active.size,0)
 }))
+
+test('recovery cancellation cannot declare the original request unsent',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true,canContinue:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+}))
+test('recovery with missing credentials preserves uncertainty',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+},{}))
+test('failed recovery notification cannot declare the original request unsent',()=>harness(async({run,calls})=>{
+ const r=await run({...args,checkOnly:true,onCheck:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
+}))
