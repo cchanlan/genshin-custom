@@ -19,7 +19,7 @@ async function save(file, value) {
   try { await h.writeFile(JSON.stringify(value)); await h.sync() } finally { await h.close() }
   await fs.rename(tmp, file)
 }
-export async function runExpedition({ uid, owner, ck, device, userId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue }) {
+export async function runExpedition({ uid, owner, ck, device, userId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
   uid = String(uid); owner = String(owner); userId = String(userId)
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('探索派遣目前仅支持原神国服官服。')
   if (!/^\d{1,20}$/.test(owner) || !/^\d{1,20}$/.test(userId) || typeof ck !== 'string') return failure('请先绑定本人UID，并私聊机器人发送 #扫码登录。')
@@ -43,7 +43,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, eventKey =
         return true
       } catch { return false }
     }
-    try { return await runBalanceSession({ ...options, beforeConnect }) } catch { return { completed: false } }
+    try { return await sessionTransport({ ...options, beforeConnect }) } catch { return { completed: false } }
   }
   async function run() {
     const accountDir = path.join(root, hash(identity)), pendingFile = path.join(accountDir, 'pending.json')

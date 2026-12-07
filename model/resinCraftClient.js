@@ -19,7 +19,7 @@ async function save(file, value) {
   try { await h.writeFile(JSON.stringify(value)); await h.sync() } finally { await h.close() }
   await fs.rename(tmp, file)
 }
-export async function craftResin({ uid, owner, ck, device, userId, count, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue }) {
+export async function craftResin({ uid, owner, ck, device, userId, count, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
   uid = String(uid); owner = String(owner); userId = String(userId)
   if (!Number.isInteger(count) || count < 1 || count > 5) return failure('数量须为1～5的整数，例如 #合成体力+1。')
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('合成体力目前仅支持原神国服官服。')
@@ -44,7 +44,7 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
         return true
       } catch { return false }
     }
-    try { return await runBalanceSession({ ...options, beforeConnect }) } catch { return { completed: false } }
+    try { return await sessionTransport({ ...options, beforeConnect }) } catch { return { completed: false } }
   }
   async function run() {
     const accountDir = path.join(root, hash(identity)), pendingFile = path.join(accountDir, 'pending.json')

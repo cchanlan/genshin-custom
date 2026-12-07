@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createRoutineSession} from '../model/routineSession.js'
+const uid='100000001',owner='7'
+const req=(mode,id)=>({uid,owner,mode,requestId:id.repeat(64),craftCount:3,beforeConnect:async()=>true})
+function fake({failAt,dieAfter}={}){
+ const calls=[],steps=[]
+ const transport=async o=>{
+  calls.push(o.mode)
+  if(o.mode.endsWith('_status'))return {status:'not_sent',completed:false}
+  let step=o.routineStep
+  while(step){
+   steps.push(step.mode)
+   if(failAt===step.mode)throw Error('link lost')
+   step=await o.onRoutineStep({step,result:{completed:true,status:'completed',requestId:step.requestId}})
+   if(dieAfter===steps.length)throw Error('link lost after checkpoint')
+  }
+  return {completed:true}
+ }
+ return {transport,calls,steps}
+}
+test('three step requests share exactly one transport and await the next durable checkpoint',async()=>{
+ const f=fake(),s=createRoutineSession(f)
+ for(const [mode,id]of [['craft','a'],['expedition','b'],['daily_claim','c']]){const r=await s.request(req(mode,id));assert.equal(r.completed,true);assert.equal(f.steps.length,['craft','expedition','daily_claim'].indexOf(mode)+1)}
+ await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,['craft','expedition','daily_claim'])
+})
+test('resumption starts at unfinished expedition with no craft',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('expedition','a'));await s.request(req('daily_claim','b'));await s.close();assert.deepEqual(f.steps,['expedition','daily_claim']);assert.deepEqual(f.calls,['routine'])
+})
+test('status recovery never opens a game session',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft_status','a'));await s.close();assert.deepEqual(f.calls,['craft_status']);assert.deepEqual(f.steps,[])
+})
+test('later binding change stops without another step',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));const result=await s.request({...req('expedition','b'),beforeConnect:async()=>false});assert.equal(result.status,'not_sent');await s.close();assert.deepEqual(f.steps,['craft'])
+})
+test('disconnect cannot silently start another login',async()=>{
+ const f=fake({failAt:'expedition'}),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request(req('expedition','b'))).status,'unknown');assert.equal((await s.request(req('daily_claim','c'))).status,'unknown');await s.close();assert.deepEqual(f.calls,['routine'])
+})
+test('failure before the first result remains unknown and read-only recovery is available',async()=>{
+ const f=fake({failAt:'craft'}),s=createRoutineSession(f);assert.equal((await s.request(req('craft','a'))).status,'unknown');assert.equal((await s.request(req('craft_status','a'))).status,'not_sent');await s.close();assert.deepEqual(f.calls,['routine','craft_status'])
+})
+test('other account and reordered step are refused on an existing session',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request({...req('expedition','b'),owner:'8'})).status,'unknown');assert.equal((await s.request(req('daily_claim','c'))).status,'unknown');await s.close();assert.deepEqual(f.steps,['craft'])
+})
+test('mismatched progress cannot confirm a local pending request',async()=>{
+ const s=createRoutineSession({transport:async o=>o.onRoutineStep({step:{...o.routineStep,requestId:'b'.repeat(64)},result:{completed:true}})});assert.equal((await s.request(req('craft','a'))).status,'unknown');await s.close()
+})

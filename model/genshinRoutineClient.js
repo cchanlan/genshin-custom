@@ -1,3 +1,4 @@
+import { createRoutineSession } from './routineSession.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -22,14 +23,14 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion===1 && r.claimOnly===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true } catch { return false }
 }
-export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission}}={}) {
+export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false}={}) {
   const id=String(identity.owner)+':'+String(identity.uid)
   const token=Symbol('routine')
   return queue({identity:'gs:'+id,kind:'routine',token,onQueued},async()=>{
-  let record
+  let record,session
   try {
    record=await store.load(id)
    if(record && (String(record.uid)!==String(identity.uid) || String(record.owner)!==String(identity.owner) || !/^\d{4}-\d{2}-\d{2}$/.test(record.day) || !record.steps)) throw Error('invalid routine record')
@@ -54,6 +55,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
    if(!record) record={version:1,uid:String(identity.uid),owner:String(identity.owner),day:today,runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{}}
    record.message=''
+   session=sessionFactory()
    for(const name of keys) {
     let step=record.steps[name]
     if(step?.state==='done') continue
@@ -73,7 +75,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     }
     let response
     try {
-     response=await actions[name]({...identity,count:3,claimOnly:true,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,
+     response=await actions[name]({...identity,count:3,claimOnly:true,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,sessionTransport:options=>session.request(options),canContinue,
       onStart:async()=>true,onCheck:async()=>true,
       beforeDispatch:async()=>{
        // Wait after the preceding response, and honor the API's one-minute same-mode limit.
@@ -105,7 +107,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    globalThis.logger?.warn?.('[原神一条龙] 记录或操作未完成，已停止后续步骤')
    // A failed journal write must never authorize a second craft.
    return record ? {...record,status:'pending',message:'执行记录尚未完整确认，已停止后续步骤；再次发指令会先核查原请求。'} : {status:'not_sent',message:'一条龙记录读取失败，请联系管理员检查；本次未消耗资源。'}
-  }
+  } finally { await session?.close() }
   })
  }
 }
