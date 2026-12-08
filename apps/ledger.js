@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import Ledger from "../model/ledger.js"
 import { prepareBalanceIdentity } from "../model/balanceIdentity.js"
 import { getLiveBalance } from "../model/liveBalance.js"

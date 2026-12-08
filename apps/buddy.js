@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import Buddy from "../model/buddy.js"
 
 export class buddy extends plugin {

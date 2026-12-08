@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import User from "../model/user.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 import MysInfo from "../model/mys/mysInfo.js"

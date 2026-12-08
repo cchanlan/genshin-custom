@@ -1,4 +1,4 @@
-import fs from "node:fs"
+import { resolveRenderPaths, resourceRoot, withRenderPaths } from "./renderPaths.js"
 import _ from "lodash"
 import cfg from "../../../lib/config/config.js"
 import { Common, Version } from "#miao"
@@ -23,7 +23,7 @@ export default class base {
     return Common.render("genshin", `html/${tpl}`, { ...data, imgType }, {
       imgType,
       ...cfg,
-      e: this.e,
+      e: withRenderPaths(this.e, `html/${tpl}`),
     })
   }
 
@@ -34,7 +34,8 @@ export default class base {
    * @param pluResPath 插件资源路径
    */
   get screenData() {
-    const layoutPath = process.cwd() + "/plugins/genshin/resources/html/layout/"
+    const layout = name => resolveRenderPaths(`html/layout/${name}`, resourceRoot, { required: false }).tplFile
+    const screen = prefix => resolveRenderPaths(`${prefix}html/${this.model}/${this.model}`, resourceRoot, { required: false })
     let yunzaiName = cfg.package.name
     if (yunzaiName == "miao-yunzai") {
       yunzaiName = "Miao-Yunzai"
@@ -50,16 +51,14 @@ export default class base {
       cwd: this._path,
       yzVersion: `v${Version.yunzai}`,
       yzName: yunzaiName,
-      genshinLayout: layoutPath + "genshin.html",
-      defaultLayout: layoutPath + "default.html",
+      genshinLayout: layout("genshin"),
+      defaultLayout: layout("default"),
     }
     if (this.e?.isSr) {
       let char = Character.get("黑天鹅", "sr")
       return {
         ...data,
-        tplFile: `./plugins/genshin/resources/StarRail/html/${this.model}/${this.model}.html`,
-        /** 绝对路径 */
-        pluResPath: `${this._path}/plugins/genshin/resources/StarRail/`,
+        ...screen("StarRail/"),
         srtempFile: "StarRail/",
         headImg: char?.imgs?.banner,
         game: "sr",
@@ -68,9 +67,7 @@ export default class base {
     let char = Character.get("闲云", "gs")
     return {
       ...data,
-      tplFile: `./plugins/genshin/resources/html/${this.model}/${this.model}.html`,
-      /** 绝对路径 */
-      pluResPath: `${this._path}/plugins/genshin/resources/`,
+      ...screen(""),
       headImg: char?.imgs?.banner,
       srtempFile: "",
       game: "gs",

@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import Note from "../model/noteZzz.js"
 
 export class dailyNote extends plugin {

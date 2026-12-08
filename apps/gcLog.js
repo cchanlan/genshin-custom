@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import fs from "node:fs"
 import GachaLog from "../model/gachaLog.js"
 import LogCount from "../model/logCount.js"
