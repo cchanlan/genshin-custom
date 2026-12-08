@@ -1,5 +1,5 @@
 import { runBalanceSession } from './balanceTransport.js'
-const order=['craft','expedition','daily_claim']
+const order=['craft','expedition','daily_claim','balance']
 const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已中断，请再次发送原指令核查进度，已完成步骤不会重做。'})
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession}={}) {

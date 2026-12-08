@@ -3,3 +3,5 @@
 
 /* 2x rasterization for readable report text on high-density/chat displays. */
 .report{zoom:2}
+
+.balance-heading{display:flex;align-items:center;justify-content:space-between;margin-top:30px}.balance-heading h3{font-size:23px;font-weight:normal;margin:0 0 14px}.balance-heading>span{font-size:12px;color:#9aa6bd;margin-bottom:14px}.balances{display:grid;grid-template-columns:1fr 1fr;gap:17px}.balances>div{padding:18px 21px;background:#f1f6ff;border-radius:14px}.balances>div+div{background:#f8f4ed}.balances span{display:block;font-size:15px;color:#8294b5;margin-bottom:9px}.balances strong{font:38px Arial,sans-serif;color:#557fbe;letter-spacing:-.8px}.balances>div+div span{color:#ae9879}.balances>div+div strong{color:#b18f5b}.balance-note{font-size:12px;color:#a1abc0;margin:12px 0 8px}.unavailable strong{color:#a7b2c8}.unavailable>div+div strong{color:#b6ad9e}

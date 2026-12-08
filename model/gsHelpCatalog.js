@@ -131,7 +131,7 @@ export const helpGroups = [
       },
       {
         "command": "#原神一条龙",
-        "description": "核对进度，按需补浓缩 → 派遣 → 委托领奖",
+        "description": "补浓缩 → 派遣 → 委托领奖 → 更新原石",
         "aliases": "最多3个；已有进度计入，完成步骤不重做",
         "rules": [
           "genshinRoutine.routine"

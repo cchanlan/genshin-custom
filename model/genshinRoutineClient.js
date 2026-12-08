@@ -1,3 +1,4 @@
+import { refreshRoutineBalance } from './routineBalanceClient.js'
 import { createRoutineSession } from './routineSession.js'
 import crypto from 'node:crypto'
 import { readGameCredentials } from './gameCredentials.js'
@@ -10,7 +11,7 @@ import { gameDay, untilReset, stepComplete, stepText } from './genshinRoutine.js
 import { routineStore } from './genshinRoutineStore.js'
 import { runGameOperation } from './gameOperationQueue.js'
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const keys=['craft','expedition','daily']
+const keys=['craft','expedition','daily','balance']
 export async function checkRoutineCredentials(identity) {
  if(!/^[1-3]\d{8}$/.test(String(identity.uid)) || !/^\d{1,20}$/.test(String(identity.userId)) || !/^\d{1,20}$/.test(String(identity.owner)) || !identity.ck) return '请先绑定本人原神UID，并私聊 #扫码登录。'
  let entry
@@ -21,9 +22,9 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true } catch { return false }
 }
-export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission}}={}) {
+export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false}={}) {
   const id=String(identity.owner)+':'+String(identity.uid)
   const token=Symbol('routine')
@@ -33,13 +34,16 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    record=await store.load(id)
    if(record && (String(record.uid)!==String(identity.uid) || String(record.owner)!==String(identity.owner) || !/^\d{4}-\d{2}-\d{2}$/.test(record.day) || !record.steps)) throw Error('invalid routine record')
    if(record && keys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
+   // A balance read has no resource mutation; an interrupted read can be retried.
+   if(record?.steps?.balance?.state==='pending')record.steps.balance.state='failed'
    const today=gameDay(clock())
    const unresolved=record && keys.some(k=>record.steps[k]?.state==='pending')
    if(record?.day!==today && !unresolved) {
     if(record) await store.archive(id,record)
     record=null
    }
-   if(record?.status==='completed') {
+   if(record?.status==='completed' && !keys.filter(k=>k!=='balance').every(k=>record.steps[k]?.state==='done' && stepComplete(k,record.steps[k].result)))throw Error('incomplete legacy completion record')
+   if(record?.status==='completed' && record.steps.balance?.state==='done') {
     if(!keys.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completion record')
     return {...record,replayed:true}
    }
@@ -70,6 +74,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      record.status='stopped';record.message='临近每日重置，或账号/自动设置已变更，已停止后续步骤。';break
     }
     if(!recovering) {
+     if(name!=='balance' && record.steps.balance?.state==='done')delete record.steps.balance
      const attempt=(step?.attempt||0)+1
      step={state:'pending',userId:String(identity.userId),attempt,eventKey:'routine:'+record.runId+':'+name+':'+attempt,startedAt:clock(),message:'正在处理',previousSentAt:step?.sentAt||0}
      record.steps[name]=step;record.status='running';record.updatedAt=clock()
@@ -88,7 +93,11 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
       }})
     } catch {response={status:'unknown',message:'请求结果暂未确认，再次发送 #原神一条龙 只核查原请求。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
-    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason','uid','balances','primary_store_snapshot_seen'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    if(name==='balance' && (!stepComplete(name,result) || String(result.uid)!==String(identity.uid))) {
+     result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
+     result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'
+    }
     const wrongDay=(name==='daily'||name==='craft'&&result.status==='routine_ready')&&result.completed&&result.day!==record.day
     if(wrongDay){result.completed=false;result.status='unknown';result.message='返回的委托日期与本次任务不一致，已停止并保留待核查记录。'}
     const done=stepComplete(name,result)
@@ -103,7 +112,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      if(safeFailure)continue
     }else if(!done&&!(safeFailure&&session.canContinue?.()))break
    }
-   if(keys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt ||= clock();record.message=''}
+   if(keys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt=clock();record.message=''}
    if(record.status==='running')record.status=keys.some(k=>record.steps[k]?.state==='pending')?'pending':'stopped'
    record.updatedAt=clock();await store.save(id,record)
    return record

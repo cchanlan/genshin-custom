@@ -69,9 +69,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
       const result = await runBalanceSession({ apiUrl, uid, owner, device, fp, credentials, beforeConnect })
       if (validBalance(result, uid, { maxAge: 300000 })) {
         const safe = { owner, uid: Number(uid), completed: true, balances: Object.fromEntries(keys.map(k => [k, result.balances[k]])), queried_at: result.queried_at, primary_store_snapshot_seen: true }
-        await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
-        const target = path.join(cacheDir, `${uid}.json`), tmp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`
-        await fs.writeFile(tmp, JSON.stringify(safe), { mode: 0o600 }); await fs.rename(tmp, target)
+        await saveBalanceSnapshot(safe, uid, owner)
         state.cooldown.delete(identity); return safe
       }
       state.cooldown.set(identity, Date.now() + 60000)
@@ -81,4 +79,15 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
       return failure('余额查询暂不可用，请稍后再试')
     }
   }
+}
+
+export async function saveBalanceSnapshot(result, uid, owner) {
+  if (!/^[1-3]\d{8}$/.test(String(uid)) || !/^\d{1,20}$/.test(String(owner)) || !validBalance(result, uid, { maxAge: 300000 })) throw new Error('invalid balance snapshot')
+  const safe = { owner: String(owner), uid: Number(uid), completed: true, primary_store_snapshot_seen: true,
+    queried_at: result.queried_at, balances: Object.fromEntries(keys.map(key => [key, result.balances[key]])) }
+  await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
+  const target = path.join(cacheDir, `${uid}.json`), tmp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`
+  await fs.writeFile(tmp, JSON.stringify(safe), { mode: 0o600 }); await fs.rename(tmp, target)
+  state.cooldown.delete(`${owner}:${uid}`)
+  return safe
 }

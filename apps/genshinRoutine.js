@@ -16,7 +16,7 @@ export class genshinRoutine extends plugin {
    sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}
  }
- warning(recovering){return recovering?'正在核查上次一条龙进度，确认后继续未完成步骤，已完成的不会重做。':'原神一条龙开始：核对已有进度，按需补合浓缩（最多3个）→ 探索派遣领取并重派 → 委托领奖。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
+ warning(recovering){return recovering?'正在核查上次一条龙进度，确认后继续未完成步骤，已完成的不会重做。':'原神一条龙开始：核对已有进度，按需补合浓缩（最多3个）→ 探索派遣领取并重派 → 委托领奖 → 更新原石。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
  async identity(e){try{return routineIdentity(await NoteUser.create(e),e)}catch{return {message:'账号读取失败，请稍后重试。'}}}
  async sendTo(sub,message){
   const bot=Bot[sub.selfId] || (String(Bot.uin||Bot.self_id||'')===String(sub.selfId)?Bot:null)
@@ -57,7 +57,7 @@ export class genshinRoutine extends plugin {
    if(error){await this.reply(error);return true}
    try{
     const sub=await this.scheduler.enable(target,identity,command.time)
-    await this.reply('已开启原神自动一条龙。\nUID '+identity.uid+' · 每天 '+sub.time+'（北京时间）\n首次执行：'+displayTime(sub.nextAt)+'\n先核对已有进度，按需补合至3个目标 → 探索派遣领取并重派 → 委托领奖；最多消耗180树脂、3晶核、300摩拉。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。\n任务报告发到'+(sub.groupId?'本群':'当前私聊')+'；登录可能使同账号在线游戏下线。\n关闭：#关闭自动原神一条龙')
+    await this.reply('已开启原神自动一条龙。\nUID '+identity.uid+' · 每天 '+sub.time+'（北京时间）\n首次执行：'+displayTime(sub.nextAt)+'\n先核对已有进度，按需补合至3个目标 → 探索派遣领取并重派 → 委托领奖 → 更新原石；最多消耗180树脂、3晶核、300摩拉。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。\n任务报告发到'+(sub.groupId?'本群':'当前私聊')+'；登录可能使同账号在线游戏下线。\n关闭：#关闭自动原神一条龙')
    }catch{await this.reply('自动任务暂未保存；若一条龙正在执行，请等待结束后再修改时间。')}
    return true
   }

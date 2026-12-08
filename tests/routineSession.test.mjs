@@ -49,3 +49,10 @@ test('mismatched progress cannot confirm a local pending request',async()=>{
 test('a saved completed expedition can be skipped between unfinished craft and daily',async()=>{
  const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal(s.canContinue(),true);await s.request(req('daily_claim','b'));await s.close();assert.equal(s.canContinue(),false);assert.deepEqual(f.steps,['craft','daily_claim'])
 })
+
+test('final balance shares the existing login and can also be the only resumed step',async()=>{
+ const f=fake(),s=createRoutineSession(f)
+ for(const [mode,id]of [['craft','a'],['expedition','b'],['daily_claim','c'],['balance','d']])assert.equal((await s.request(req(mode,id))).completed,true)
+ await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,['craft','expedition','daily_claim','balance'])
+ const g=fake(),resumed=createRoutineSession(g);await resumed.request(req('balance','e'));await resumed.close();assert.deepEqual(g.calls,['routine']);assert.deepEqual(g.steps,['balance'])
+})
