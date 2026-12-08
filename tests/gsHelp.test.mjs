@@ -1,3 +1,4 @@
+import {localLegendRule} from '../model/localLegend.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -12,7 +13,7 @@ const segment={button:()=>({type:'button'})}
 globalThis.segment=segment
 globalThis.logger={warn(){}}
 class Plugin{constructor(options){Object.assign(this,options)}}
-const scope={User:class{},plugin:Plugin,craftRule,routineRule,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,createRoutineScheduler:()=>({tick(){}}),process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
+const scope={localLegendRule,User:class{},plugin:Plugin,craftRule,routineRule,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,createRoutineScheduler:()=>({tick(){}}),process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
 for(const file of (await fs.readdir(new URL('apps/',root))).filter(f=>f.endsWith('.js'))){
  const text=await fs.readFile(new URL('apps/'+file,root),'utf8'),start=text.search(/export class /)
  assert.ok(start>=0,file+' class export required for route inventory')

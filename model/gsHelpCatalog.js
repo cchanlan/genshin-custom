@@ -500,6 +500,31 @@ export const helpGroups = [
           "#绝区人偶"
         ],
         "tag": ""
+      },
+      {
+        "command": "#查询地方传奇 / #更新地方传奇",
+        "description": "查看本人地方传奇Boss图片和三枚徽章进度；查询读取缓存，更新重新登录游戏",
+        "aliases": "首次查询或更新可能使在线游戏下线；仅国服官服",
+        "rules": [
+          "localLegend.query"
+        ],
+        "samples": [
+          "#查询地方传奇",
+          "#更新地方传奇"
+        ],
+        "tag": "本人登录"
+      },
+      {
+        "command": "#地方传奇帮助",
+        "description": "查看地方传奇查询、更新与登录说明",
+        "aliases": "",
+        "rules": [
+          "localLegend.help"
+        ],
+        "samples": [
+          "#地方传奇帮助"
+        ],
+        "tag": ""
       }
     ]
   },
