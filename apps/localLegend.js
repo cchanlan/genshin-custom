@@ -18,7 +18,18 @@ export class localLegend extends plugin {
     }
     let result
     try { result = await queryLocalLegends({ ...identity, forceRefresh: /^#更新/.test(e.msg), canContinue: currentMatches,
-      onStart: () => this.reply('注意：查询地方传奇需要登录游戏，可能使同账号正在游玩的《原神》下线，请在游戏离线时使用。\n正在读取地方传奇徽章进度，请稍候…'),
+      onStart: async () => {
+        const sent = await this.reply('注意：查询地方传奇需要登录游戏，可能使同账号正在游玩的《原神》下线，请在游戏离线时使用。\n正在读取地方传奇徽章进度，请稍候…')
+        // The host recallMsg option also recalls the user's command; recall only this notice.
+        const target = e.group || e.friend
+        if (sent?.message_id && typeof target?.recallMsg === 'function') {
+          const timer = setTimeout(() => {
+            Promise.resolve().then(() => target.recallMsg(sent.message_id)).catch(() => globalThis.logger?.warn?.('[地方传奇] 查询提示自动撤回失败'))
+          }, 60000)
+          timer.unref?.()
+        }
+        return sent
+      },
       onQueued: position => this.reply('地方传奇查询已加入游戏操作队列，当前排第 ' + position + ' 位。') }) }
     catch { await this.reply('地方传奇查询暂未完成，请稍后重试。'); return true }
     if (!await currentMatches()) { await this.reply('账号绑定已变更，请重新查询。'); return true }
