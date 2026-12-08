@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import YAML from 'yaml'
+import { readGameCredentials } from './gameCredentials.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { validResourceBalances } from './balanceValidation.js'
 import { getBalanceConfig } from './balanceConfig.js'
@@ -33,22 +33,22 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
   const failure = message => old ? { ...old, cached: true, stale: true, message: message + '，显示上次余额；稍后可发送 #更新原石 重试。' } : error(message)
   // A successful snapshot persists until an explicit refresh, including after restarts.
   if (old && !forceRefresh) return cacheResult(old)
+  const existing = findGameOperation(queueIdentity, 'balance')
+  if (existing) return existing
   let entry
-  try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', `${userId}.yaml`), 'utf8'))?.[uid] } catch {}
+  try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch {}
   if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试')
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return failure('当前机器人尚未配置余额API，札记仍可正常查看')
-  const existing = findGameOperation(queueIdentity, 'balance')
-  if (existing) return existing
   pruneEntries(state.cooldown, until => !Number.isFinite(until) || until <= Date.now())
   if (state.cooldown.has(identity)) return failure('上次余额查询未完成，请稍后再试')
-  return runGameOperation({ identity: queueIdentity, kind: 'balance', onQueued }, run)
+  return runGameOperation({ identity: queueIdentity, kind: 'balance', dedupeKey: 'balance', onQueued }, run)
   async function run() {
     try {
       if (await canContinue?.() === false) return error('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
       const latest = !forceRefresh && await cached(uid, owner)
       if (latest) return cacheResult(latest)
-      try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', `${userId}.yaml`), 'utf8'))?.[uid] } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试')
       if (await onStart?.() === false) return failure('查询提示未发送成功，请重试')
       let fp
@@ -60,7 +60,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
       const beforeConnect = async () => {
         try {
           if (await canContinue?.() === false) return false
-          entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', `${userId}.yaml`), 'utf8'))?.[uid]
+          entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck })
           if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return false
           credentials.entry = entry
           return true

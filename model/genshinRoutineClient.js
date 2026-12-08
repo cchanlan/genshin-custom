@@ -1,8 +1,6 @@
 import { createRoutineSession } from './routineSession.js'
 import crypto from 'node:crypto'
-import fs from 'node:fs/promises'
-import path from 'node:path'
-import YAML from 'yaml'
+import { readGameCredentials } from './gameCredentials.js'
 import { craftResin } from './resinCraftClient.js'
 import { runExpedition } from './expeditionClient.js'
 import { runDailyCommission } from './dailyCommissionClient.js'
@@ -16,7 +14,7 @@ const keys=['craft','expedition','daily']
 export async function checkRoutineCredentials(identity) {
  if(!/^[1-3]\d{8}$/.test(String(identity.uid)) || !/^\d{1,20}$/.test(String(identity.userId)) || !/^\d{1,20}$/.test(String(identity.owner)) || !identity.ck) return '请先绑定本人原神UID，并私聊 #扫码登录。'
  let entry
- try { entry=YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml',identity.userId+'.yaml'),'utf8'))?.[identity.uid] } catch {}
+ try { entry=await readGameCredentials({ ...identity, game: 'gs' }) } catch {}
  if(!entry?.stoken || !entry.mid || String(entry.stuid)!==String(identity.owner)) return '缺少当前UID的本人登录凭据，请私聊机器人发送 #扫码登录。'
  if(!getBalanceConfig().apiUrl) return '当前机器人未配置游戏服务，请联系管理员。'
  return ''

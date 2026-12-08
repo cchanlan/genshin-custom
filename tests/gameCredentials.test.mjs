@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import YAML from 'yaml'
+import { readGameCredentials } from '../model/gameCredentials.js'
+
+const args = { userId: '42', uid: '102515702', owner: '7', game: 'gs', ck: 'ltuid_v2=7;ltmid_v2=test-mid;ltoken_v2=fresh-ltoken;' }
+const entry = { uid: args.uid, userId: '42', stuid: '7', stoken: 'v2_test-ticket', mid: 'test-mid', ltoken: 'fresh-ltoken' }
+const profile = () => ({ user: { qq: '42' }, profile: { id: 1 }, enabled: false,
+  account: { ltuid: '7', stuid: '7', stoken: 'v2_lotus-ticket', mid: 'test-mid', ltoken: 'fresh-ltoken',
+    cookie: args.ck, game_roles: { gs: [{ uid: args.uid }], sr: [{ uid: '100000002' }] } } })
+async function harness(fn) {
+  const cwd = process.cwd(), tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'game-credentials-'))
+  process.chdir(tmp)
+  const write = async (file, value) => { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, typeof value === 'string' ? value : YAML.stringify(value)) }
+  const legacy = async (value = entry) => write('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml', { [args.uid]: value })
+  const lotus = async (value = profile(), name = 'renamed-login', file = '42.yaml') => {
+    await write(`plugins/${name}/package.json`, JSON.stringify({ name: 'lotus-plugin' }))
+    const target = `plugins/${name}/data/users/${file}`
+    await write(target, value)
+    return target
+  }
+  try { await fn({ legacy, lotus, write, read: options => readGameCredentials({ ...args, ...options }) }) }
+  finally { process.chdir(cwd); await fs.rm(tmp, { recursive: true }) }
+}
+
+test('upstream Xiaoyao format keeps game UID separate from passport owner', () => harness(async ({ legacy, read }) => {
+  await legacy(); assert.deepEqual(await read(), { stuid: '7', stoken: entry.stoken, mid: entry.mid, ltoken: entry.ltoken })
+}))
+test('Lotus login works without Xiaoyao and regardless of install name or schedule enabled flag', () => harness(async ({ lotus, read }) => {
+  await lotus(); assert.equal((await read()).stoken, 'v2_lotus-ticket')
+}))
+test('Lotus numbered profile selects the matching game role, not default/current UID', () => harness(async ({ lotus, read }) => {
+  const a = profile(); a.account.game_roles.gs = [{ uid: '199999999' }]; await lotus(a)
+  const b = profile(); b.profile.id = 3; b.account.current_uid = { gs: '199999999' }; await lotus(b, 'renamed-login', '42-3.yaml')
+  assert.equal((await read()).stuid, '7')
+}))
+test('Star Rail roles are read from their own game list', () => harness(async ({ lotus, read }) => {
+  await lotus(); assert.ok(await read({ uid: '100000002', game: 'sr' })); assert.equal(await read({ uid: '100000002', game: 'gs' }), null)
+}))
+test('legacy mid can come from the current same-owner v2 Cookie', () => harness(async ({ legacy, read }) => {
+  const value = { ...entry }; delete value.mid; await legacy(value); assert.equal((await read()).mid, 'test-mid')
+}))
+test('Lotus stoken_cookie and v2 Cookie fields are supported', () => harness(async ({ lotus, read }) => {
+  const value = profile(); delete value.account.stoken; delete value.account.mid; delete value.account.ltoken
+  value.account.stoken_cookie = 'stuid=7;stoken=v2_cookie-ticket;mid=test-mid;'
+  await lotus(value); assert.equal((await read()).stoken, 'v2_cookie-ticket')
+}))
+for (const [name, change] of [
+  ['other QQ', p => { p.user.qq = '43' }],
+  ['other passport', p => { p.account.stuid = '8' }],
+  ['conflicting account ID', p => { p.account.cookie = 'ltuid=8;' }],
+  ['other mid', p => { p.account.mid = 'other-mid' }],
+  ['wrong UID', p => { p.account.game_roles.gs = [{ uid: '199999999' }] }],
+  ['wrong profile ID', p => { p.profile.id = 2 }],
+  ['missing Cookie', p => { delete p.account.cookie }],
+  ['missing token', p => { delete p.account.stoken }],
+  ['header injection', p => { p.account.stoken = 'token\r\nCookie: secret' }],
+]) test('Lotus rejects ' + name, () => harness(async ({ lotus, read }) => { const p = profile(); change(p); await lotus(p); assert.equal(await read(), null) }))
+for (const [name, change] of [
+  ['passport', { stuid: '8' }], ['QQ', { userId: '43' }], ['UID', { uid: '199999999' }],
+]) test('Xiaoyao rejects mismatched ' + name, () => harness(async ({ legacy, read }) => { await legacy({ ...entry, ...change }); assert.equal(await read(), null) }))
+test('never reads another QQ profile or archived file', () => harness(async ({ lotus, read }) => {
+  await lotus(profile(), 'renamed-login', '43.yaml'); await lotus(profile(), 'renamed-login', '42.yaml.bak'); assert.equal(await read(), null)
+}))
+test('fresh matching Lotus Cookie wins even if stale Xiaoyao file was recently touched', () => harness(async ({ lotus, legacy, read }) => {
+  const file = await lotus(); await fs.utimes(file, new Date(1000), new Date(1000))
+  await legacy({ ...entry, ltoken: 'old-ltoken' }); assert.equal((await read()).stoken, 'v2_lotus-ticket')
+}))
+test('fresh matching Xiaoyao Cookie wins over an old Lotus login', () => harness(async ({ lotus, legacy, read }) => {
+  await legacy(); const p = profile(); p.account.cookie = 'ltuid=7;ltoken=old-ltoken;'; p.account.ltoken = 'old-ltoken'; await lotus(p)
+  assert.equal((await read()).stoken, entry.stoken)
+}))
+test('malformed optional profile is ignored without exposing credential text', () => harness(async ({ lotus, legacy, read }) => {
+  await lotus('account: [token-secret'); await legacy(); assert.equal((await read()).stoken, entry.stoken)
+}))
+test('deleted/rotated credentials are re-read before use without a stale memory cache', () => harness(async ({ lotus, read }) => {
+  const file = await lotus(); assert.ok(await read()); const p = profile(); p.account.stoken = 'v2_rotated'; await lotus(p)
+  assert.equal((await read()).stoken, 'v2_rotated'); await fs.rm(file); assert.equal(await read(), null)
+}))
+test('rejects path traversal and conflicting bound Cookie identity', () => harness(async ({ legacy, read }) => {
+  await legacy(); assert.equal(await read({ userId: '../42' }), null); assert.equal(await read({ ck: 'ltuid=8;' }), null)
+}))

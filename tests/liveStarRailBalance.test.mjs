@@ -1,3 +1,4 @@
+import { readGameCredentials } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -29,10 +30,10 @@ async function harness(fn) {
   const user = { qq: '42', getCkUid: () => uid, getUidData: value => value === uid ? { type: 'ck', ltuid: owner } : undefined, mysUsers: { [owner]: mys } }
   const queue = createGameOperationQueue({ maxWaitMs: 1000 }), calls = [], replies = []
   let apiUrl = 'https://example.invalid', reply = () => snapshot(), account = () => user, entryReads = 0, warningReply = true
-  const fakeFs = { ...fs, readFile: (...args) => { if (args[0] === entryFile) entryReads++; return fs.readFile(...args) } }
+  const credentials = options => { entryReads++; return readGameCredentials(options) }
   const e = { user_id: '42', reply: async message => { replies.push(message); return warningReply } }
-  const create = () => new Function('fs','crypto','path','NoteUser','YAML','runBalanceSession','validResourceBalances','validStarRailCache','getBalanceConfig','runGameOperation','findGameOperation','pruneEntries','setBoundedEntry','trimMap', source + '\nreturn getLiveStarRailBalance')(
-    fakeFs, crypto, path, { create: async () => account() }, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, validStarRailCache, () => ({ apiUrl }), queue.run, queue.find, pruneEntries, setBoundedEntry, trimMap)
+  const create = () => new Function('readGameCredentials','fs','crypto','path','NoteUser','YAML','runBalanceSession','validResourceBalances','validStarRailCache','getBalanceConfig','runGameOperation','findGameOperation','pruneEntries','setBoundedEntry','trimMap', source + '\nreturn getLiveStarRailBalance')(
+    credentials, fs, crypto, path, { create: async () => account() }, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, validStarRailCache, () => ({ apiUrl }), queue.run, queue.find, pruneEntries, setBoundedEntry, trimMap)
   const save = async value => { await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(value)) }
   try {
     await fn({ run: create(), reload: () => { delete globalThis[memoryKey]; return create() }, e, user, calls, replies, queue, save, cacheFile, entryFile,

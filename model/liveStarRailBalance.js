@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import crypto from "node:crypto"
 import path from "node:path"
 import NoteUser from "./mys/NoteUser.js"
-import YAML from "yaml"
+import { readGameCredentials } from './gameCredentials.js'
 import { runBalanceSession } from "./balanceTransport.js"
 import { validResourceBalances, validStarRailCache } from "./balanceValidation.js"
 import { getBalanceConfig } from "./balanceConfig.js"
@@ -42,19 +42,19 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
     }
     saved = await readCache(identity, uid)
     if (saved && !forceRefresh) return cacheResult(saved.value)
-    let entry
-    try { entry = YAML.parse(await fs.readFile(path.resolve("plugins/xiaoyao-cvs-plugin/data/yaml", `${userId}.yaml`), "utf8"))?.[uid] } catch {}
-    if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
     const existing = findGameOperation(`sr:${identity}`, "starrail-balance")
     if (existing) return existing
+    let entry
+    try { entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck }) } catch {}
+    if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
     const { apiUrl } = getBalanceConfig()
     if (!apiUrl) return failure("当前机器人尚未配置余额API，请联系机器人管理员")
     const queuedResult = await runGameOperation({
-      identity: `sr:${identity}`, kind: "starrail-balance",
+      identity: `sr:${identity}`, kind: "starrail-balance", dedupeKey: "starrail-balance",
       onQueued: position => e.reply("星铁余额查询已加入游戏操作队列，当前排第 " + position + " 位。")
     }, async () => {
       if (!await canContinue()) return unavailable('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
-      try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', `${userId}.yaml`), 'utf8'))?.[uid] } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck }) } catch { entry = null }
       if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试。')
       const latest = !forceRefresh && await readCache(identity, uid)
       if (latest) return cacheResult(latest.value)
@@ -70,7 +70,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
       const beforeConnect = async () => {
         try {
           if (!await canContinue()) return false
-          entry = YAML.parse(await fs.readFile(path.resolve("plugins/xiaoyao-cvs-plugin/data/yaml", `${userId}.yaml`), "utf8"))?.[uid]
+          entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck })
           if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return false
           credentials.entry = entry
           return true

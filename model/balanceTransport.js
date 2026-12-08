@@ -135,13 +135,28 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
     let disconnectPacket, udpBytes = 0, totalBytes = 0, httpCount = 0
     const counts = new Map(), abort = new AbortController()
     const httpAgent = new https.Agent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 })
+    const startedAt = Date.now()
+    let stage = 'api_connect', authRetcode
     const stats = { httpRequests: 0, udpSent: 0, udpReceived: 0 }
+    const timeoutMessage = () => authRetcode === -100
+      ? '登录凭据已失效，请私聊机器人发送 #扫码登录 后重试'
+      : !ready ? '余额API连接超时，请联系机器人管理员检查网络'
+        : phase ? '米游社登录接口响应超时，请稍后再试'
+          : stats.udpSent > 0 && stats.udpReceived === 0 ? '游戏服务器未响应，请联系机器人管理员检查出站UDP网络'
+            : '余额读取超时，请稍后再试'
     const finish = result => {
       if (ended) return
       ended = true; batch?.close()
       if (localAck) { stats.udpLocalAck = localAck.stats(); localAck.close() }
       if (compression) { stats.udpCompression = compression.stats(); compression.close() }
       clearTimeout(timer); abort.abort(); httpAgent.destroy()
+      if (!result?.completed) {
+        // Only local stage names and counters are logged. Never print errors,
+        // account ids, URLs, cookies or official response bodies.
+        try { globalThis.logger?.warn?.('[游戏连接] ' + JSON.stringify({ mode, stage, elapsedMs: Date.now() - startedAt,
+          http: stats.httpRequests, udpSent: stats.udpSent, udpReceived: stats.udpReceived,
+          ...(Number.isInteger(authRetcode) ? { authRetcode } : {}) })) } catch {}
+      }
       // A dropped API link must also end the temporary game connection.
       if (udp && disconnectPacket) { try { udp.send(disconnectPacket, () => { try { udp.close() } catch {} }) } catch { try { udp.close() } catch {} } }
       else if (udp) { try { udp.close() } catch {} }
@@ -149,13 +164,13 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
       onStats?.({ ...stats }); resolve(result)
     }
     const fail = () => finish({ completed: false, message: '余额API连接或本机网络请求未完成，请稍后再试' })
-    const timer = setTimeout(() => finish({ completed: false, message: '余额读取超时，请稍后再试' }), mode==='routine'?610000:240000)
+    const timer = setTimeout(() => finish({ completed: false, message: timeoutMessage() }), mode==='routine'?610000:240000)
     const send = message => {
       if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('连接不可用')
       ws.send(JSON.stringify(message))
     }
     try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
-    ws.on('open', () => send({ type: 'start', version: 1, transports: ['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }))
+    ws.on('open', () => { stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) })
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
         if (ended) return
@@ -181,7 +196,7 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
           if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode))) throw new Error('Invalid transport negotiation')
           edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode)
           stats.udpEdgeAck = edgeAck
-          ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
+          stage = 'official_login'; ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
           const sendBinary = data => {
             if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('Connection unavailable')
             ws.send(data)
@@ -190,7 +205,10 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
           if (binaryUdp) batch = createBatchSender(data => compression ? compression.send(data) : sendBinary(data), fail)
           return
         }
-        if (m.type === 'result') return finish(m.result)
+        if (m.type === 'result') {
+          stage = 'api_result'
+          return finish(m.result)
+        }
         if(m.type==='routineStep'){
           if(mode!=='routine'||!ready||typeof onRoutineStep!=='function')throw Error('unexpected routine step')
           const next=await onRoutineStep(m)
@@ -200,16 +218,22 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
         if (!ready) throw new Error('会话未就绪')
         if (m.type === 'http') {
           if (++httpCount > 10 || phase) throw new Error('非法请求顺序')
-          phase = true
+          phase = true; stage = 'official_http'
           const spec = officialRequest(m, { ...credentials, owner: String(owner) }, counts)
           const r = await directHttp(spec, abort.signal, httpAgent)
+          if (new URL(spec.url).hostname === 'passport-api.mihoyo.com') {
+            try {
+              const code = JSON.parse(Buffer.from(r.body, 'base64').toString('utf8'))?.retcode
+              if (Number.isInteger(code)) authRetcode = code
+            } catch {}
+          }
           stats.httpRequests++; stats.httpLocalAddress = r.localAddress
           if (!ended) send({ type: 'httpResult', id: m.id, status: r.status, body: r.body })
-          phase = false; return
+          phase = false; stage = 'api_wait'; return
         }
         if (m.type === 'udpOpen') {
           if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || (mode === 'starrail' ? m.port !== 23301 : (m.port < 20000 || m.port > 22999))) throw new Error('不允许的游戏网关')
-          opened = true; udp = dgram.createSocket('udp4')
+          stage = 'game_udp'; opened = true; udp = dgram.createSocket('udp4')
           udp.on('error', fail)
           udp.on('message', data => {
             try {

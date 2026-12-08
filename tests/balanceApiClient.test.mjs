@@ -1,3 +1,4 @@
+import { readGameCredentials } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -29,8 +30,8 @@ async function harness(fn) {
   await fs.writeFile(entryFile, YAML.stringify({ [args.uid]: { stoken: 'test-ticket', mid: 'test-mid', stuid: args.owner } }))
   const calls = [], queue = createGameOperationQueue({ maxWaitMs: 1000 })
   let reply = () => snapshot(), apiUrl = 'https://example.invalid'
-  const create = () => new Function('fs', 'path', 'crypto', 'YAML', 'runBalanceSession', 'validResourceBalances', 'getBalanceConfig', 'runGameOperation', 'findGameOperation', 'pruneEntries', source + '\nreturn queryBalance')(
-    fs, path, crypto, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, () => ({ apiUrl }), queue.run, queue.find, pruneEntries)
+  const create = () => new Function('readGameCredentials','fs', 'path', 'crypto', 'YAML', 'runBalanceSession', 'validResourceBalances', 'getBalanceConfig', 'runGameOperation', 'findGameOperation', 'pruneEntries', source + '\nreturn queryBalance')(
+    readGameCredentials, fs, path, crypto, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, () => ({ apiUrl }), queue.run, queue.find, pruneEntries)
   const save = async value => { await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(value)) }
   try {
     await fn({ run: create(), reload: () => { delete globalThis[runtime]; return create() }, calls, queue, save, cacheFile, entryFile,
@@ -180,4 +181,28 @@ test('binding changed while queued prevents refresh and leaves the old cache unt
   assert.match(result.message, /绑定/)
   assert.equal(calls.length, 0)
   assert.equal(await fs.readFile(cacheFile, 'utf8'), bytes)
+}))
+
+test('Lotus-only refresh reaches transport and rechecks profile removal before connection', () => harness(async ({ run, entryFile, setReply }) => {
+  await fs.rm(entryFile)
+  const root = path.resolve('plugins/renamed-lotus')
+  await fs.mkdir(path.join(root, 'data/users'), { recursive: true })
+  await fs.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'lotus-plugin' }))
+  const file = path.join(root, 'data/users/42-2.yaml')
+  await fs.writeFile(file, YAML.stringify({ user: { qq: '42' }, profile: { id: 2 }, account: {
+    stuid: '7', stoken: 'v2_lotus', mid: 'lotus-mid', cookie: 'ltuid=7;', game_roles: { gs: [{ uid: args.uid }] }
+  } }))
+  setReply(async options => {
+    assert.equal(options.credentials.entry.stoken, 'v2_lotus')
+    assert.equal(await options.beforeConnect(), true)
+    await fs.rm(file)
+    assert.equal(await options.beforeConnect(), false)
+    return { completed: false, message: 'fixture removed' }
+  })
+  assert.equal((await run({ ...args, forceRefresh: true })).completed, false)
+}))
+
+test('simultaneous first refreshes share one game login after asynchronous credential discovery', () => harness(async ({ run, calls }) => {
+  const results = await Promise.all([run({ ...args, forceRefresh: true }), run({ ...args, forceRefresh: true })])
+  assert.ok(results.every(r => r.completed)); assert.equal(calls.length, 1)
 }))

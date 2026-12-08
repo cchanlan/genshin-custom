@@ -1,3 +1,4 @@
+import { readGameCredentials } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -15,7 +16,7 @@ async function harness(fn,entry={stoken:'local-token',mid:'local-mid',stuid:'7'}
  await fs.mkdir('plugins/xiaoyao-cvs-plugin/data/yaml',{recursive:true});await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml',YAML.stringify({'102515702':entry}))
  const calls=[];let reply=o=>result(o)
  const queue=createGameOperationQueue({maxWaitMs:1000})
- const run=new Function('fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validExpeditionResult','runGameOperation','isGameOperationOwner',source+';return runExpedition')(fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async o=>{calls.push(o);return reply(o)},validExpeditionResult,queue.run,queue.isOwner)
+ const run=new Function('readGameCredentials','fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validExpeditionResult','runGameOperation','isGameOperationOwner',source+';return runExpedition')(readGameCredentials,fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async o=>{calls.push(o);return reply(o)},validExpeditionResult,queue.run,queue.isOwner)
  try{await fn({run,calls,queue,setReply:f=>reply=f,tmp})}finally{process.chdir(cwd);delete globalThis[Symbol.for('genshin.balance.api.runtime.v1')];await fs.rm(tmp,{recursive:true,force:true})}
 }
 test('missing same-UID stoken prevents start and network',()=>harness(async({run,calls})=>{let starts=0;const r=await run({...args,onStart:()=>starts++});assert.match(r.message,/#扫码登录/);assert.equal(starts,0);assert.equal(calls.length,0)},{}))

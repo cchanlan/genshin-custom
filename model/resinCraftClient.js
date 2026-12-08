@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import YAML from 'yaml'
+import { readGameCredentials } from './gameCredentials.js'
 import { getBalanceConfig } from './balanceConfig.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { validCraftResult } from './resinCraft.js'
@@ -29,7 +29,7 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
   const kv = Object.fromEntries(ck.split(';').filter(v => v.includes('=')).map(v => { const i=v.indexOf('='); return [v.slice(0,i).trim(),v.slice(i+1).trim()] }))
   if (!['ltuid','ltuid_v2','account_id','account_id_v2'].some(k => kv[k] === owner)) return failure('当前UID与CK账号不一致，请私聊机器人发送 #扫码登录。')
   let entry
-  try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', userId + '.yaml'), 'utf8'))?.[uid] } catch {}
+  try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch {}
   if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('缺少当前UID的本人登录凭据，请私聊机器人发送 #扫码登录 后重试。')
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return failure('当前机器人尚未配置游戏服务，请联系管理员配置余额API地址。')
@@ -40,7 +40,7 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
     const beforeConnect = async () => {
       try {
         if (await canContinue?.() === false) return false
-        entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', userId + '.yaml'), 'utf8'))?.[uid]
+        entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck })
         if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return false
         if (options.credentials) options.credentials.entry = entry
         return true
@@ -53,7 +53,7 @@ export async function craftResin({ uid, owner, ck, device, userId, count, eventK
     let dispatched = false
     try {
       if (await canContinue?.() === false) return failure('排队期间账号绑定或登录状态已变更，本次未开始操作，请重新发送指令。')
-      try { entry = YAML.parse(await fs.readFile(path.resolve('plugins/xiaoyao-cvs-plugin/data/yaml', userId + '.yaml'), 'utf8'))?.[uid] } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未开始操作；请重新登录后再试。')
       const pending = await read(pendingFile)
       reconciling ||= !!pending
