@@ -1,3 +1,4 @@
-# 余额API服务地址。公网使用HTTPS/WSS；留空仅查询札记。
-# 可通过锅巴设置，或在config/bot.balance.yaml中覆盖。
+# 主入口；留空关闭在线游戏服务。
 apiUrl: "https://genshin.cchanlan.dpdns.org"
+# IPv6备用入口，使用内层TLS验证并加密会话；需要机器人主机支持IPv6。
+fallbackApiUrl: "http://cchanlan.dpdns.org:2536/genshin-api/v1/tunnel"

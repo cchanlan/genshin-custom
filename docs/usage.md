@@ -90,9 +90,10 @@
 
 ```yaml
 apiUrl: "https://genshin.cchanlan.dpdns.org"
+fallbackApiUrl: "http://cchanlan.dpdns.org:2536/genshin-api/v1/tunnel"
 ```
 
-公网地址使用 HTTPS 或 WSS，局域网可用 HTTP 或 WS。设为 `apiUrl: ""` 可关闭在线余额查询；已有原石、星琼缓存仍可查看，札记和月历不受影响。余额服务端不包含在本仓库中。
+公网地址使用 HTTPS 或 WSS，局域网可用 HTTP 或 WS。 内置 IPv6 备用入口为 `http://cchanlan.dpdns.org:2536/genshin-api/v1/tunnel`，需要机器人主机支持 IPv6；该入口使用内层 TLS 校验证书并加密会话，不明文传输登录数据。可在锅巴的“游戏服务备用地址”修改，或设置 `fallbackApiUrl: ""` 停用。主入口无法建立连接时自动切换；已发出的游戏操作不重复执行，只通过备用入口核查原请求。自定义主服务且未明确指定备用时，不会使用内置备用服务。设为 `apiUrl: ""` 可关闭在线余额查询；已有原石、星琼缓存仍可查看，札记和月历不受影响。余额服务端不包含在本仓库中。
 
 ## 其他说明
 

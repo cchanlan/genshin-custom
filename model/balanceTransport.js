@@ -1,3 +1,7 @@
+import { apiAddress } from './balanceEndpoint.js'
+import { openBalanceSocket } from './balanceSocket.js'
+import { getBalanceConfig } from './balanceConfig.js'
+export { apiAddress } from './balanceEndpoint.js'
 import { getGameDevice } from './gameDevice.js'
 import https from 'node:https'
 import dns from 'node:dns'
@@ -52,17 +56,6 @@ export function publicIPv4(address) {
     (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && [0, 168].includes(b)) ||
     (a === 198 && [18, 19, 51].includes(b)) || (a === 203 && b === 0))
 }
-export function apiAddress(value) {
-  const u = new URL(value)
-  if (u.protocol === 'https:') u.protocol = 'wss:'
-  if (u.protocol === 'http:') u.protocol = 'ws:'
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ||
-    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname)
-  if (!['ws:', 'wss:'].includes(u.protocol) || (u.protocol === 'ws:' && !local) || u.username || u.password || u.search || u.hash) throw new Error('API地址需使用HTTPS或WSS')
-  if (u.pathname === '/') u.pathname = '/v1/balance'
-  if (u.pathname !== '/v1/balance') throw new Error('API路径应为/v1/balance')
-  return u.href
-}
 export function officialRequest(message, credentials, counts) {
   const u = new URL(message.url)
   const key = u.hostname + u.pathname, rule = routes.get(key)
@@ -109,7 +102,7 @@ function directHttp(spec, signal, agent) {
     request.on('error', reject); request.end(spec.body)
   })
 }
-export async function runBalanceSession({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false }) {
+async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
   let gameDevice=''
   if (['balance', 'legends','starrail','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode)) {
     try { gameDevice=await getGameDevice({game:mode==='starrail'?'sr':'gs',owner,uid}) }
@@ -129,14 +122,19 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
       return base
     }
   }
+  let connected
+  try { connected=await openBalanceSocket(apiUrl) } catch {
+    try{globalThis.logger?.warn?.('[游戏连接] '+JSON.stringify({mode,stage:'api_connect',http:0,udpSent:0,udpReceived:0}))}catch{}
+    return {completed:false,transportFailure:true,startSent:false,message:'游戏服务连接未建立，请稍后再试。'}
+  }
   return new Promise(resolve => {
-    let ws, udp, opened = false, ended = false, ready = false, phase = false
+    let ws=connected, udp, opened = false, ended = false, ready = false, phase = false
     let binaryUdp = false, batch, compression, localAck, edgeAck = false
     let disconnectPacket, udpBytes = 0, totalBytes = 0, httpCount = 0
     const counts = new Map(), abort = new AbortController()
     const httpAgent = new https.Agent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 })
     const startedAt = Date.now()
-    let stage = 'api_connect', authRetcode
+    let stage = 'api_ready', authRetcode
     const stats = { httpRequests: 0, udpSent: 0, udpReceived: 0 }
     const timeoutMessage = () => authRetcode === -100
       ? '登录凭据已失效，请私聊机器人发送 #扫码登录 后重试'
@@ -149,7 +147,7 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
       ended = true; batch?.close()
       if (localAck) { stats.udpLocalAck = localAck.stats(); localAck.close() }
       if (compression) { stats.udpCompression = compression.stats(); compression.close() }
-      clearTimeout(timer); abort.abort(); httpAgent.destroy()
+      clearTimeout(timer); clearInterval(liveness); abort.abort(); httpAgent.destroy()
       if (!result?.completed) {
         // Only local stage names and counters are logged. Never print errors,
         // account ids, URLs, cookies or official response bodies.
@@ -163,14 +161,22 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
       if (ws) ws.terminate()
       onStats?.({ ...stats }); resolve(result)
     }
-    const fail = () => finish({ completed: false, message: '余额API连接或本机网络请求未完成，请稍后再试' })
-    const timer = setTimeout(() => finish({ completed: false, message: timeoutMessage() }), mode==='routine'?610000:240000)
+    const fail = () => finish({ completed: false, transportFailure:true, startSent:true, message: '余额API连接或本机网络请求未完成，请稍后再试' })
+    const timer = setTimeout(() => finish({ completed: false, transportFailure:true, startSent:true, message: timeoutMessage() }), mode==='routine'?610000:240000)
     const send = message => {
       if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('连接不可用')
       ws.send(JSON.stringify(message))
     }
-    try { ws = new WebSocket(apiAddress(apiUrl), { maxPayload: 3 * MAX_BODY, perMessageDeflate: false, handshakeTimeout: 12000, followRedirects: false }) } catch { return fail() }
-    ws.on('open', () => { stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) })
+    let lastInbound=Date.now()
+    const liveness=setInterval(()=>{
+      if(ended)return
+      if(Date.now()-lastInbound>45000)return fail()
+      try{ws.ping()}catch{fail()}
+    },10000)
+    liveness.unref?.()
+    ws.on('ping',()=>{lastInbound=Date.now()});ws.on('pong',()=>{lastInbound=Date.now()})
+    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
+
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
         if (ended) return
@@ -182,6 +188,7 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
     ws.on('error', fail); ws.on('close', () => { if (!ended) fail() })
     ws.on('message', async (raw, isBinary) => {
       if (ended) return
+      lastInbound=Date.now()
       try {
         totalBytes += raw.length
         if (totalBytes > 32 * MAX_BODY) throw new Error('流量超限')
@@ -265,5 +272,31 @@ export async function runBalanceSession({ apiUrl, uid, owner, device, fp, creden
         throw new Error('未知API消息')
       } catch { fail() }
     })
+    try { startSession() } catch { fail() }
   })
+}
+
+const ENDPOINT_STATE=Symbol.for('genshin.balance.endpoint.preference.v1')
+export async function runBalanceSession(options){
+ const config=getBalanceConfig()
+ let fallback=options.fallbackApiUrl
+ if(fallback===undefined)fallback=options.apiUrl===config.apiUrl?config.fallbackApiUrl:''
+ const primary=apiAddress(options.apiUrl)
+ const secondary=fallback?apiAddress(fallback):''
+ const key=primary+'|'+secondary
+ const state=globalThis[ENDPOINT_STATE]||=(new Map())
+ const preference=state.get(key)||0
+ if(state.size>32)for(const[k,until]of state)if(until<=Date.now())state.delete(k)
+ const endpoints=secondary&&secondary!==primary?(preference>Date.now()?[secondary,primary]:[primary,secondary]):[primary]
+ const readonly=['craft_status','expedition_status','daily_status','daily_claim_status','routine_info','preflight'].includes(options.mode)
+ let result
+ for(let i=0;i<endpoints.length;i++){
+  result=await runBalanceAttempt({...options,apiUrl:endpoints[i],_skipRateSlot:i>0})
+  if(!result?.transportFailure){if(endpoints[i]===secondary)state.set(key,Date.now()+120000);return result}
+  if(secondary)state.set(key,Date.now()+120000)
+  // A sent start may already have changed game resources. Only status reads
+  // can switch after that point; callers reconcile the original request id.
+  if(result.startSent!==false&&!readonly)break
+ }
+ return result
 }
