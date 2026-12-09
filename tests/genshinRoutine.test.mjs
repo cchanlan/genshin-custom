@@ -208,3 +208,18 @@ test('report shows owned balances and update time; missing or wrong UID never be
  record.steps.balance.result.uid='199999999';assert.equal(routineReport(record).hasBalance,false);assert.equal(routineReport(record).primogems,'—')
  delete record.steps.balance;assert.equal(routineReport(record).mora,'—')
 })
+
+ test('live routine continuation removes all three artificial gaps after durable checkpoints',async()=>{
+  let continued=false
+  const f=fixture({sessionFactory:()=>({canContinue:()=>continued,close:async()=>{}}),hook:async()=>{continued=true}})
+  const result=await f.run(identity)
+  assert.equal(result.status,'completed');assert.deepEqual(f.waits,[])
+  assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','balance'])
+  assert.equal(f.now,start);assert.ok(Object.values(f.record.steps).every(x=>x.state==='done'))
+ })
+ test('a dropped routine continuation retains the fresh connection spacing',async()=>{
+  let continued=false
+  const f=fixture({sessionFactory:()=>({canContinue:()=>continued,close:async()=>{}}),hook:async name=>{continued=name==='craft'||name==='expedition'}})
+  const result=await f.run(identity)
+  assert.equal(result.status,'completed');assert.deepEqual(f.waits,[5000,5000])
+ })

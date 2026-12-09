@@ -85,8 +85,9 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      response=await actions[name]({...identity,count:3,claimOnly:true,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,sessionTransport:options=>session.request(options),canContinue,
       onStart:async()=>true,onCheck:async()=>true,
       beforeDispatch:async()=>{
-       // Wait after the preceding response, and honor the API's one-minute same-mode limit.
-       const wait=Math.max(0,(record.lastFinishedAt||0)+5000-clock(),(step.previousSentAt||0)+65000-clock())
+       // A confirmed continuation stays inside the existing login and is not
+       // a new API request. Fresh connections still honor both cooldowns.
+       const wait=session.canContinue?.()===true?0:Math.max(0,(record.lastFinishedAt||0)+5000-clock(),(step.previousSentAt||0)+65000-clock())
        if(wait) await sleep(wait)
        if(record.day!==gameDay(clock()) || untilReset(clock())<=4*60000 || await canContinue()===false) return false
        step.sentAt=clock();record.updatedAt=clock();await store.save(id,record);return true
