@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { readGameCredentials } from './gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from './gameCredentials.js'
 import { getBalanceConfig } from './balanceConfig.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { validExpeditionResult } from './expedition.js'
@@ -18,17 +18,17 @@ async function save(file, value) {
   try { await h.writeFile(JSON.stringify(value)); await h.sync() } finally { await h.close() }
   await fs.rename(tmp, file)
 }
-export async function runExpedition({ uid, owner, ck, device, userId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
+export async function runExpedition({ uid, owner, ck, device, userId, loginUserId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
   let reconciling = checkOnly
   // Local preflight failures say nothing about an older operation's outcome.
   const failure = message => ({ completed: false, status: reconciling ? 'unknown' : 'not_sent', message })
-  uid = String(uid); owner = String(owner); userId = String(userId)
+  uid = String(uid); owner = String(owner); userId = String(userId ?? '')
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('探索派遣目前仅支持原神国服官服。')
-  if (!/^\d{1,20}$/.test(owner) || !/^\d{1,20}$/.test(userId) || typeof ck !== 'string') return failure('请先绑定本人UID，并私聊机器人发送 #扫码登录。')
+  if (!/^\d{1,20}$/.test(owner) || !isLoginUserId(userId) || typeof ck !== 'string') return failure('请先绑定本人UID，并私聊机器人发送 #扫码登录。')
   const kv = Object.fromEntries(ck.split(';').filter(v => v.includes('=')).map(v => { const i=v.indexOf('='); return [v.slice(0,i).trim(),v.slice(i+1).trim()] }))
   if (!['ltuid','ltuid_v2','account_id','account_id_v2'].some(k => kv[k] === owner)) return failure('当前UID与CK账号不一致，请私聊机器人发送 #扫码登录。')
   let entry
-  try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch {}
+  try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck }) } catch {}
   if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('缺少当前UID的本人登录凭据，请私聊机器人发送 #扫码登录 后重试。')
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return failure('当前机器人尚未配置游戏服务，请联系管理员配置余额API地址。')
@@ -39,7 +39,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, eventKey =
     const beforeConnect = async () => {
       try {
         if (await canContinue?.() === false) return false
-        entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck })
+        entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck })
         if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return false
         if (options.credentials) options.credentials.entry = entry
         return true
@@ -52,7 +52,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, eventKey =
     let dispatched = false
     try {
       if (await canContinue?.() === false) return failure('排队期间账号绑定或登录状态已变更，本次未开始操作，请重新发送指令。')
-      try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck }) } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未开始操作；请重新登录后再试。')
       const pending = await read(pendingFile)
       reconciling ||= !!pending

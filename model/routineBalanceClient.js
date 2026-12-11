@@ -3,12 +3,12 @@ import { readGameCredentials } from './gameCredentials.js'
 import { getBalanceConfig } from './balanceConfig.js'
 import { validBalance, saveBalanceSnapshot } from './balanceApiClient.js'
 const failed = message => ({ completed: false, status: 'not_sent', message })
-export async function refreshRoutineBalance({ uid, owner, userId, ck, device, eventKey, canContinue, beforeDispatch, sessionTransport }) {
+export async function refreshRoutineBalance({ uid, owner, userId, loginUserId, ck, device, eventKey, canContinue, beforeDispatch, sessionTransport }) {
   if (typeof sessionTransport !== 'function') return failed('原石更新连接未就绪，请重试一条龙。')
   const credentials = { ck }
   const beforeConnect = async () => {
     if (await canContinue?.() === false) return false
-    credentials.entry = await readGameCredentials({ uid, owner, userId, ck })
+    credentials.entry = await readGameCredentials({ uid, owner, userId, loginUserId, ck })
     return !!credentials.entry
   }
   try {

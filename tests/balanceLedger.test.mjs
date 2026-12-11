@@ -1,3 +1,4 @@
+import { isOtherUserMention, getOtherUserMention, linkedScanId } from '../model/queryIdentity.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -5,8 +6,8 @@ import fs from 'node:fs/promises'
 // Exercise the real handlers and identity policy with only account storage, API and rendering isolated.
 const source = await fs.readFile(new URL('../apps/ledger.js', import.meta.url), 'utf8')
 const identitySource = await fs.readFile(new URL('../model/balanceIdentity.js', import.meta.url), 'utf8')
-const identityFactory = new Function('NoteUser', identitySource.replace(/^import .*\r?\n/gm, '').replace(/export /g, '') + '\nreturn { balanceIdentity, prepareBalanceIdentity }')
-const { balanceIdentity, prepareBalanceIdentity } = identityFactory({ create: async e => {
+const identityFactory = new Function('isOtherUserMention', 'NoteUser', identitySource.replace(/^import .*\r?\n/gm, '').replace(/export /g, '') + '\nreturn { balanceIdentity, prepareBalanceIdentity }')
+const { balanceIdentity, prepareBalanceIdentity } = identityFactory(isOtherUserMention, { create: async e => {
   if (e.lookupFails) throw Error('account database unavailable')
   return e.bindingUser
 } })
@@ -241,4 +242,18 @@ for (const game of ['gs', 'sr']) test(game + ' balance renders a fresh choice fr
   await run()
   assert.equal(state.renders[0].artwork.game, game)
   assert.equal(state.renders[0].artwork.name, game === 'sr' ? '三月七' : '芙宁娜')
+})
+
+test('官机前缀不替换本人；同一消息真的 @ 了其他成员时仍保持对方目标', () => {
+  const e={user_id:'Bot42:sender',self_id:'Bot42',bot:{uin:'Bot42',info:{id:'bot-open'}}}
+  for (const at of [false, undefined, 'Bot42', 'qg_bot-open', 'Bot42:bot-open']) assert.equal(getOtherUserMention({...e,at}), '')
+  const self={type:'at',qq:'qg_other-self-id',is_you:true}, other={type:'at',qq:'Bot42:member'}
+  assert.equal(getOtherUserMention({...e,at:self.qq,message:[self]}), '')
+  for (const message of [[self,other],[other,self]]) {
+    const event={...e,at:self.qq,atBot:true,atme:true,message}; assert.equal(getOtherUserMention(event),other.qq)
+    assert.match(balanceIdentity(account('gs'),event,'gs').message,/本人/)
+  }
+  assert.equal(getOtherUserMention({...e,atBot:true,at:other.qq}),other.qq)
+  assert.equal(linkedScanId({qq:'42'},e),undefined)
+  assert.equal(linkedScanId({qq:'42'},{...e,mainUserId:'42',originalUserId:e.user_id}),e.user_id)
 })

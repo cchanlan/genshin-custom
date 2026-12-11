@@ -71,9 +71,7 @@ export class role extends plugin {
         return segment.button([
           { text: "角色", callback: "*角色" },
           { text: "探索", callback: "*探索" },
-          { text: "体力", callback: "*体力" },
           { text: "星琼", callback: "*星琼" },
-          { text: "抽卡记录", callback: "*抽卡记录" },
         ])
       },
     })

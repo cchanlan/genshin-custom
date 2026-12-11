@@ -4,6 +4,7 @@ import lodash from "lodash"
 import NoteUser from "./NoteUser.js"
 import MysUser from "./MysUser.js"
 import DailyCache from "./DailyCache.js"
+import { getOtherUserMention } from "../queryIdentity.js"
 
 export default class MysInfo {
   static tips = "请先#绑定Cookie\n发送【#原神账号】查看绑定说明"
@@ -106,7 +107,8 @@ export default class MysInfo {
       return user.autoRegUid(e.uid, game)
     }
 
-    let { msg = "", at = "" } = e
+    let { msg = "" } = e
+    let at = getOtherUserMention(e)
     if (!msg) return false
 
     let uid
@@ -154,7 +156,8 @@ export default class MysInfo {
    * @returns {Promise<boolean|*>}
    */
   static async getSelfUid(e) {
-    let { msg = "", at = "" } = e
+    let { msg = "" } = e
+    let at = getOtherUserMention(e)
     if (!msg) return false
 
     let user = await NoteUser.create(e)

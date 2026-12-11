@@ -41,3 +41,13 @@ test('incomplete cookie does not replace any stored account credential',async()=
   const h=await fixture();try{h.e.ck='ltuid=11;';await new h.Model(h.e).bing();assert.equal((await h.Mys.findByPk(h.sid)).ck,'old-a');assert.equal((await h.Mys.findByPk('22')).ck,'other-account');assert.ok(h.replies.some(msg=>String(msg).includes('Cookie不完整')))}finally{await h.sql.close()}
 })
 
+test('ctrlcvs v2 QR duplicated ltoken label is normalized before binding',async()=>{
+  const h=await fixture();try{
+    h.e.ck=`ltoken_v2=ltoken=qr-ticket;ltuid_v2=${h.sid};cookie_token_v2=qr-cookie;ltmid_v2=fixture-mid;`
+    await new h.Model(h.e).bing()
+    const ck=(await h.Mys.findByPk(h.sid)).ck
+    assert.ok(ck.includes('ltoken_v2=qr-ticket;'));assert.ok(!ck.includes('ltoken_v2=ltoken='))
+    assert.equal((await h.Mys.findByPk('22')).ck,'other-account')
+    assert.ok(h.replies.some(msg=>String(msg).startsWith('绑定Cookie成功')))
+  }finally{await h.sql.close()}
+})

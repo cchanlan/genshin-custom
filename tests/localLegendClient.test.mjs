@@ -1,3 +1,4 @@
+import { isLoginUserId } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -15,7 +16,7 @@ async function harness(fn){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'legend-cache-')),cwd=process.cwd(),symbol=Symbol.for('genshin.local-legends.runtime.v1')
  process.chdir(dir);delete globalThis[symbol]
  const calls=[],queue=createGameOperationQueue({maxWaitMs:1000});let reply=()=>make(),credential=true
- const inputs={fs,path,crypto,validLocalLegendResult,pruneEntries,readGameCredentials:async()=>credential?{stuid:'7',stoken:'fake',mid:'fake'}:null,getBalanceConfig:()=>({apiUrl:'https://example.invalid'}),runGameOperation:queue.run,findGameOperation:queue.find,runBalanceSession:async o=>{calls.push(o);return reply(o)}}
+ const inputs={isLoginUserId,fs,path,crypto,validLocalLegendResult,pruneEntries,readGameCredentials:async()=>credential?{stuid:'7',stoken:'fake',mid:'fake'}:null,getBalanceConfig:()=>({apiUrl:'https://example.invalid'}),runGameOperation:queue.run,findGameOperation:queue.find,runBalanceSession:async o=>{calls.push(o);return reply(o)}}
  const load=()=>new Function(...Object.keys(inputs),source+'\nreturn {queryLocalLegends,saveLocalLegendSnapshot}')( ...Object.values(inputs))
  const file=path.join(dir,'data/genshin-local-legends/cache/7-100000001.json')
  try{await fn({run:load().queryLocalLegends,reload:()=>{delete globalThis[symbol];return load().queryLocalLegends},save:load().saveLocalLegendSnapshot,calls,file,setReply:f=>reply=f,noCredentials:()=>credential=false,setConfig:f=>inputs.getBalanceConfig=f,setQueue:f=>inputs.runGameOperation=f})}

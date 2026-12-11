@@ -1,8 +1,9 @@
+import { isOtherUserMention, linkedScanId } from './queryIdentity.js'
 import fs from "node:fs/promises"
 import crypto from "node:crypto"
 import path from "node:path"
 import NoteUser from "./mys/NoteUser.js"
-import { readGameCredentials } from './gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from './gameCredentials.js'
 import { runBalanceSession } from "./balanceTransport.js"
 import { validResourceBalances, validStarRailCache } from "./balanceValidation.js"
 import { getBalanceConfig } from "./balanceConfig.js"
@@ -19,25 +20,26 @@ const unavailable = message => ({ available: false, message })
 const format = n => n.toLocaleString("en-US")
 
 export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = false } = {}) {
-  if (e.at && String(e.at) !== String(e.user_id)) return unavailable("余额仅支持查询本人绑定的星铁账号")
-  if (!/^\d{1,20}$/.test(String(e.user_id || ""))) return unavailable("请先绑定本人星铁账号")
-  let identity, uid, userId, saved
+  if (isOtherUserMention(e)) return unavailable("余额仅支持查询本人绑定的星铁账号")
+  if (!isLoginUserId(e?.user_id)) return unavailable("请先绑定本人星铁账号")
+  let identity, uid, userId, loginUserId, saved
   const cacheResult = value => ({ ...value, cached: true, message: "余额为上次获取的数据；发送 *更新星琼 可刷新。" })
   const failure = message => saved ? { ...saved.value, cached: true, stale: true, message: message + "，显示上次余额；稍后可发送 *更新星琼 重试。" } : unavailable(message)
   try {
     const user = await NoteUser.create(e)
     userId = String(user.qq || e.user_id)
+    loginUserId = linkedScanId(user, e)
     uid = String(requestedUid || user.getCkUid("sr") || "")
     const binding = user.getUidData(uid, "sr")
     const mys = binding?.type === "ck" ? user.mysUsers?.[binding.ltuid] : null
-    if (!/^[1-3]\d{8}$/.test(uid) || !mys?.ck || !mys.getUids("sr").map(String).includes(uid)) return unavailable("请先绑定本人星铁国服账号")
+    if (!/^[1-3]\d{8}$/.test(uid) || !mys?.ck || String(mys.ltuid) !== String(binding.ltuid) || !mys.getUids("sr").map(String).includes(uid)) return unavailable("请先绑定本人星铁国服账号")
     identity = `${mys.ltuid}:${uid}`
     pruneEntries(cooldown, until => !Number.isFinite(until) || until <= Date.now())
     const owner = String(mys.ltuid)
     const canContinue = async () => {
       try {
-        const fresh = await NoteUser.create(e), freshUid = String(requestedUid || fresh.getCkUid('sr') || ''), freshBinding = fresh.getUidData(freshUid, 'sr'), freshMys = freshBinding?.type === 'ck' ? fresh.mysUsers?.[freshBinding.ltuid] : null
-        return freshUid === uid && String(freshMys?.ltuid) === owner && freshMys?.ck === mys.ck
+        const fresh = await NoteUser.create(e), freshUid = String(typeof fresh.getUid === 'function' ? fresh.getUid('sr') || '' : fresh.getCkUid('sr') || ''), freshBinding = fresh.getUidData(freshUid, 'sr'), freshMys = freshBinding?.type === 'ck' ? fresh.mysUsers?.[freshBinding.ltuid] : null
+        return String(fresh.qq || e.user_id) === userId && freshUid === uid && String(freshMys?.ltuid) === owner && String(freshBinding?.ltuid) === owner && freshMys?.ck === mys.ck && freshMys.getUids('sr').map(String).includes(uid)
       } catch { return false }
     }
     saved = await readCache(identity, uid)
@@ -45,7 +47,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
     const existing = findGameOperation(`sr:${identity}`, "starrail-balance")
     if (existing) return existing
     let entry
-    try { entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck }) } catch {}
+    try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'sr', ck: mys.ck }) } catch {}
     if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure("缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试")
     const { apiUrl } = getBalanceConfig()
     if (!apiUrl) return failure("当前机器人尚未配置余额API，请联系机器人管理员")
@@ -54,7 +56,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
       onQueued: position => e.reply("星铁余额查询已加入游戏操作队列，当前排第 " + position + " 位。")
     }, async () => {
       if (!await canContinue()) return unavailable('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
-      try { entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck }) } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'sr', ck: mys.ck }) } catch { entry = null }
       if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试。')
       const latest = !forceRefresh && await readCache(identity, uid)
       if (latest) return cacheResult(latest.value)
@@ -70,7 +72,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
       const beforeConnect = async () => {
         try {
           if (!await canContinue()) return false
-          entry = await readGameCredentials({ userId, uid, owner, game: 'sr', ck: mys.ck })
+          entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'sr', ck: mys.ck })
           if (!entry?.stoken || !entry?.mid || String(entry.stuid) !== owner) return false
           credentials.entry = entry
           return true

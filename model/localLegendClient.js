@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { readGameCredentials } from './gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from './gameCredentials.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { getBalanceConfig } from './balanceConfig.js'
 import { runGameOperation, findGameOperation } from './gameOperationQueue.js'
@@ -29,9 +29,9 @@ async function readCache(uid, owner) {
     return result.owner === owner && validLocalLegendResult(result, uid) ? result : null
   } catch { return null }
 }
-export async function queryLocalLegends({ uid, owner, ck, device, userId, forceRefresh = false, canContinue, onStart, onQueued }) {
-  uid = String(uid); owner = String(owner); userId = String(userId)
-  if (!/^[1-3]\d{8}$/.test(uid) || !/^\d{1,20}$/.test(owner) || !/^\d{1,20}$/.test(userId) || typeof ck !== 'string') return failure('请先绑定当前本人原神国服官服账号。')
+export async function queryLocalLegends({ uid, owner, ck, device, userId, loginUserId, forceRefresh = false, canContinue, onStart, onQueued }) {
+  uid = String(uid); owner = String(owner); userId = String(userId ?? '')
+  if (!/^[1-3]\d{8}$/.test(uid) || !/^\d{1,20}$/.test(owner) || !isLoginUserId(userId) || typeof ck !== 'string') return failure('请先绑定当前本人原神国服官服账号。')
   const kv = Object.fromEntries(ck.split(';').map(s => { const i=s.indexOf('='); return [s.slice(0,i).trim(),s.slice(i+1).trim()] }))
   if (!['ltuid','ltuid_v2','account_id','account_id_v2'].some(k => kv[k] === owner)) return failure('账号归属未核实，请重新登录后查询。')
   try { if (await canContinue?.() === false) return failure('账号绑定已变更，请重新查询。') }
@@ -56,7 +56,7 @@ export async function queryLocalLegends({ uid, owner, ck, device, userId, forceR
       const credentials = { ck, entry: null }
       const beforeConnect = async () => {
         if (await canContinue?.() === false) return false
-        credentials.entry = await readGameCredentials({ uid, owner, userId, game: 'gs', ck })
+        credentials.entry = await readGameCredentials({ uid, owner, userId, loginUserId, game: 'gs', ck })
         return !!credentials.entry?.stoken && !!credentials.entry.mid && String(credentials.entry.stuid) === owner
       }
       if (!await beforeConnect()) return failed('缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试。')

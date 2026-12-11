@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import YAML from 'yaml'
-import { readGameCredentials } from '../model/gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from '../model/gameCredentials.js'
 
 const args = { userId: '42', uid: '102515702', owner: '7', game: 'gs', ck: 'ltuid_v2=7;ltmid_v2=test-mid;ltoken_v2=fresh-ltoken;' }
 const entry = { uid: args.uid, userId: '42', stuid: '7', stoken: 'v2_test-ticket', mid: 'test-mid', ltoken: 'fresh-ltoken' }
@@ -82,4 +82,29 @@ test('deleted/rotated credentials are re-read before use without a stale memory 
 }))
 test('rejects path traversal and conflicting bound Cookie identity', () => harness(async ({ legacy, read }) => {
   await legacy(); assert.equal(await read({ userId: '../42' }), null); assert.equal(await read({ ck: 'ltuid=8;' }), null)
+}))
+
+test('ctrlcvs 旧单条、同 UID 与同通行证校验，绝不借另一角色的扫码', () => harness(async ({ write, read }) => {
+  const file = 'plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml'
+  await write(file, { ...entry, region: 'cn_gf01' }); assert.equal((await read()).stoken, entry.stoken)
+  assert.equal(await read({ game: 'sr' }), null)
+  for (const wrong of [{ uid:'100000002' }, { userId:'43' }, { stuid:'8' }]) {
+    await write(file, { ...entry, ...wrong }); assert.equal(await read(), null)
+  }
+}))
+test('QQBot 的群、频道、Windows 标识按原名读，已证实绑定时才提供子账号查找键', () => harness(async ({ write, read }) => {
+  const open = '0123456789ABCDEF0123456789ABCDEF'
+  for (const actor of ['qg_' + open, 'Bot42\uf03a' + open, ...(process.platform === 'win32' ? [] : ['Bot42:' + open])]) {
+    await write(`plugins/xiaoyao-cvs-plugin/data/yaml/${actor}.yaml`, { [args.uid]: { ...entry, userId:actor } })
+    assert.equal((await read({ userId:actor })).stuid, '7'); assert.equal(await read(), null)
+    assert.equal((await read({ loginUserId:actor })).stuid, '7'); assert.equal(await read({ loginUserId:actor, owner:'8' }), null)
+  }
+  assert.equal(isLoginUserId('Bot42:' + open, 'win32'), false)
+  assert.equal(isLoginUserId('Bot42\uf03a' + open, 'win32'), true)
+  for (const key of ['../42', 'x/y', 'x\\y', 'x::y', 'x.yaml', 'x\n', 'x'.repeat(181)]) assert.equal(isLoginUserId(key), false)
+}))
+test('ctrlcvs v2 CK 双写 ltoken 前缀仅用于挑选本人当前扫码，缺 mid 不向未确认属主的 CK 补', () => harness(async ({ legacy, lotus, read }) => {
+  await legacy(); const p=profile(); p.account.ltoken='older'; p.account.cookie='ltuid=7;ltoken=older;'; await lotus(p)
+  assert.equal((await read({ ck:'ltuid_v2=7;ltoken_v2=ltoken=fresh-ltoken;' })).stoken, entry.stoken)
+  await legacy({ ...entry, mid:undefined }); assert.equal(await read({ ck:'ltmid_v2=test-mid;', game:'sr' }), null)
 }))

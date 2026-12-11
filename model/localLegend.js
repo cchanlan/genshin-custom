@@ -1,15 +1,16 @@
 import { localLegendCatalog } from './localLegendCatalog.js'
+import { isOtherUserMention, linkedScanId } from './queryIdentity.js'
 export const localLegendRule = '^#(?:查询|更新)地方传奇$'
 export const localLegendHelp = '发送 #查询地方传奇：查看当前本人账号的Boss图片和三枚徽章进度。首次查询需要登录游戏；之后显示上次成功结果。\n发送 #更新地方传奇：登录游戏读取最新进度。查询可能使正在游玩的同账号下线，请在游戏离线时使用。\n目前支持国服官服的豪斗旅纪地方传奇。请先私聊机器人发送 #扫码登录 绑定当前本人账号。'
 export function localLegendIdentity(user, e) {
-  if (e?.at && String(e.at) !== String(e.user_id)) return { message: '地方传奇仅支持查询当前绑定的本人账号。' }
+  if (isOtherUserMention(e)) return { message: '地方传奇仅支持查询当前绑定的本人账号。' }
   const uid = String(user?.getUid('gs') || '')
   if (!uid) return { message: '请先私聊机器人发送 #扫码登录，绑定本人原神账号。' }
   const binding = user.getUidData(uid, 'gs')
   const mys = binding?.type === 'ck' ? user.mysUsers?.[binding.ltuid] : null
   if (!mys?.ck || String(mys.ltuid) !== String(binding.ltuid) || !mys.getUids('gs').map(String).includes(uid)) return { message: '当前原神UID尚未绑定本人CK，请私聊机器人发送 #扫码登录 后重试。' }
   if (!/^[1-3]\d{8}$/.test(uid)) return { message: '地方传奇查询目前仅支持原神国服官服。' }
-  return { uid, owner: String(mys.ltuid), ck: mys.ck, device: mys.device, userId: String(user.qq) }
+  return { uid, owner: String(mys.ltuid), ck: mys.ck, device: mys.device, userId: String(user.qq), loginUserId: linkedScanId(user, e) }
 }
 export function validLocalLegendResult(r, uid, { maxAge = Infinity, now = Date.now() } = {}) {
   const time = Date.parse(r?.queried_at)

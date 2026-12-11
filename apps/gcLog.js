@@ -19,11 +19,12 @@ export class gcLog extends plugin {
           fnc: "logUrl",
         },
         {
-          reg: "^#?(原神|星铁)?(强制)?导入记录(json)?$",
+          reg: "^#?(原神)?(强制)?导入记录(json)?$",
           fnc: "logJson",
         },
         {
-          reg: "^#?(原神|星铁)?(全部)?(抽卡|抽奖|角色|角色联动|武器|武器联动|集录|常驻|up|新手|光锥|光锥联动|全部)池*(记录|祈愿|分析)$",
+          // 小火花接管星铁单池与总览；保留本插件独有的「全部 + 指定池」完整明细。
+          reg: "^#?(?:(?:原神)?(?:全部)?(?:抽卡|抽奖|角色|角色联动|武器|武器联动|集录|常驻|up|新手|光锥|光锥联动|全部)|星铁全部(?:角色(?:联动)?|武器(?:联动)?|光锥(?:联动)?|常驻|up|新手))池*(?:记录|祈愿|分析)$",
           fnc: "getLog",
         },
         {
@@ -94,6 +95,8 @@ export class gcLog extends plugin {
 
   /** 抽卡记录链接 */
   async logUrl() {
+    // 只凭游戏/域名标记交接星铁链接，不记录链接内容。
+    if (this.e.isSr || /(?:^|[?&]|〈=)game_biz=hkrpg(?:_|[&#\s]|$)|https?:\/\/[^/?#\s]*-hkrpg(?=[.-])|\/hkrpg(?:[_/-]|$)/i.test(this.e.msg)) return false
     let data = await new GachaLog(this.e).logUrl()
     if (!data) return
 

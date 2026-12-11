@@ -1,10 +1,11 @@
+import { isOtherUserMention } from './queryIdentity.js'
 import NoteUser from './mys/NoteUser.js'
 
 // Read only the sender's current account for this game; never switch to another CK UID.
 export function balanceIdentity(user, e, game) {
   const name = game === 'sr' ? '星铁' : '原神'
   const bind = game === 'sr' ? '#星铁绑定uid你的星铁UID' : '#绑定uid你的原神UID'
-  if (e?.at && String(e.at) !== String(e.user_id)) {
+  if (isOtherUserMention(e)) {
     return { message: '余额与札记仅支持查询本人绑定的账号，请让对方自行发送指令。' }
   }
   if (!e?.user_id || !user) return { message: '暂时无法确认本人账号，请稍后重试。' }

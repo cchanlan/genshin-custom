@@ -7,23 +7,6 @@ export const helpGroups = [
     "tone": "blue",
     "entries": [
       {
-        "command": "#体力 / #星铁体力",
-        "description": "查看原神树脂或星铁开拓力与实时便笺",
-        "aliases": "体力＝树脂＝查询体力；可加“原神 / 星铁”前缀",
-        "rules": [
-          "dailyNote.note"
-        ],
-        "samples": [
-          "#体力",
-          "#树脂",
-          "#查询体力",
-          "#原神体力",
-          "#星铁体力",
-          "#星铁树脂"
-        ],
-        "tag": ""
-      },
-      {
         "command": "#原石 / *星琼",
         "description": "原石、星琼有缓存时只读旧余额；当月札记与月历照常查询",
         "aliases": "原石＝札记；星琼也可用 #星琼 / #星铁星琼",
@@ -475,20 +458,6 @@ export const helpGroups = [
         "tag": ""
       },
       {
-        "command": "#绝区零体力",
-        "description": "查看绝区零体力便笺",
-        "aliases": "绝区零可简写绝区；体力＝树脂＝查询体力",
-        "rules": [
-          "noteZzz.note"
-        ],
-        "samples": [
-          "#绝区零体力",
-          "#绝区树脂",
-          "#绝区零查询体力"
-        ],
-        "tag": ""
-      },
-      {
         "command": "#绝区零邦布",
         "description": "查看邦布持有情况",
         "aliases": "绝区零可简写绝区；邦布＝人偶",
@@ -669,12 +638,12 @@ export const helpGroups = [
   {
     "id": "gacha",
     "title": "记录 · 祈愿与跃迁",
-    "subtitle": "原神记录可加原神前缀，星铁用星铁前缀",
+    "subtitle": "原神查看与导入；星铁保留分池完整明细、统计与导出",
     "tone": "blue",
     "entries": [
       {
         "command": "#角色记录 / #武器记录",
-        "description": "查看指定卡池的抽卡记录或分析",
+        "description": "查看原神指定卡池的抽卡记录或分析",
         "aliases": "抽卡 / 抽奖 / 角色 / 武器 / 集录 / 常驻 / up / 新手 / 光锥",
         "rules": [
           "gcLog.getLog"
@@ -688,14 +657,13 @@ export const helpGroups = [
           "#常驻记录",
           "#up分析",
           "#新手记录",
-          "#光锥记录",
-          "#星铁光锥记录"
+          "#光锥记录"
         ],
         "tag": ""
       },
       {
         "command": "#角色联动记录 / #光锥联动记录",
-        "description": "查看联动池记录；“全部”前缀查看完整记录",
+        "description": "查看联动池记录；星铁可用 #星铁全部光锥记录 查看该池完整明细",
         "aliases": "记录＝祈愿＝分析；武器联动也支持",
         "rules": [
           "gcLog.getLog"
@@ -733,7 +701,7 @@ export const helpGroups = [
       {
         "command": "#导入记录",
         "description": "发送后上传JSON记录文件，或提供文件链接",
-        "aliases": "可加原神 / 星铁；群内使用“强制导入记录”",
+        "aliases": "可加原神；群内使用“强制导入记录”；星铁文件导入由小火花提供",
         "rules": [
           "gcLog.logJson"
         ],
@@ -741,7 +709,6 @@ export const helpGroups = [
           "#导入记录",
           "#导入记录json",
           "#原神导入记录",
-          "#星铁导入记录",
           "#强制导入记录"
         ],
         "tag": "建议私聊"
@@ -778,7 +745,7 @@ export const helpGroups = [
       },
       {
         "command": "私聊发送抽卡记录链接",
-        "description": "识别含authkey的本人记录链接并导入",
+        "description": "导入本人的原神记录链接；星铁链接使用小火花",
         "aliases": "也可使用上方JSON导入，保留历史数据",
         "rules": [
           "gcLog.logUrl"

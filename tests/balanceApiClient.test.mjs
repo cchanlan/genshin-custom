@@ -1,4 +1,4 @@
-import { readGameCredentials } from '../model/gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -30,8 +30,8 @@ async function harness(fn) {
   await fs.writeFile(entryFile, YAML.stringify({ [args.uid]: { stoken: 'test-ticket', mid: 'test-mid', stuid: args.owner } }))
   const calls = [], queue = createGameOperationQueue({ maxWaitMs: 1000 })
   let reply = () => snapshot(), apiUrl = 'https://example.invalid'
-  const create = () => new Function('readGameCredentials','fs', 'path', 'crypto', 'YAML', 'runBalanceSession', 'validResourceBalances', 'getBalanceConfig', 'runGameOperation', 'findGameOperation', 'pruneEntries', source + '\nreturn queryBalance')(
-    readGameCredentials, fs, path, crypto, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, () => ({ apiUrl }), queue.run, queue.find, pruneEntries)
+  const create = () => new Function('isLoginUserId','readGameCredentials','fs', 'path', 'crypto', 'YAML', 'runBalanceSession', 'validResourceBalances', 'getBalanceConfig', 'runGameOperation', 'findGameOperation', 'pruneEntries', source + '\nreturn queryBalance')(
+    isLoginUserId, readGameCredentials, fs, path, crypto, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, () => ({ apiUrl }), queue.run, queue.find, pruneEntries)
   const save = async value => { await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(value)) }
   try {
     await fn({ run: create(), reload: () => { delete globalThis[runtime]; return create() }, calls, queue, save, cacheFile, entryFile,

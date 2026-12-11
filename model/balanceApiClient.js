@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { readGameCredentials } from './gameCredentials.js'
+import { readGameCredentials, isLoginUserId } from './gameCredentials.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { validResourceBalances } from './balanceValidation.js'
 import { getBalanceConfig } from './balanceConfig.js'
@@ -21,10 +21,10 @@ async function cached(uid, owner) {
     return r.owner === owner && validBalance(r, uid) ? r : null
   } catch { return null }
 }
-export async function queryBalance({ uid, owner, ck, device, userId, onStart, onQueued, canContinue, forceRefresh = false }) {
-  uid = String(uid); owner = String(owner); userId = String(userId)
+export async function queryBalance({ uid, owner, ck, device, userId, loginUserId, onStart, onQueued, canContinue, forceRefresh = false }) {
+  uid = String(uid); owner = String(owner); userId = String(userId ?? '')
   if (!/^[1-3]\d{8}$/.test(uid)) return error('当前余额查询仅支持原神国服官服')
-  if (!/^\d{1,20}$/.test(userId) || !/^\d{1,20}$/.test(owner) || typeof ck !== 'string') return error('请先绑定本人账号')
+  if (!isLoginUserId(userId) || !/^\d{1,20}$/.test(owner) || typeof ck !== 'string') return error('请先绑定本人账号')
   const kv = Object.fromEntries(ck.split(';').map(v => { const p = v.indexOf('='); return [v.slice(0, p).trim(), v.slice(p + 1)] }))
   if (!['ltuid', 'ltuid_v2', 'account_id', 'account_id_v2'].some(k => kv[k] === owner)) return error('请先绑定本人账号')
   const identity = `${owner}:${uid}`, queueIdentity = `gs:${identity}`
@@ -36,7 +36,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
   const existing = findGameOperation(queueIdentity, 'balance')
   if (existing) return existing
   let entry
-  try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch {}
+  try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck }) } catch {}
   if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('缺少本人登录凭据，请私聊机器人发送 #扫码登录 后重试')
   const { apiUrl } = getBalanceConfig()
   if (!apiUrl) return failure('当前机器人尚未配置余额API，札记仍可正常查看')
@@ -48,7 +48,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
       if (await canContinue?.() === false) return error('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
       const latest = !forceRefresh && await cached(uid, owner)
       if (latest) return cacheResult(latest)
-      try { entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck }) } catch { entry = null }
+      try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck }) } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未查询；请重新登录后再试')
       if (await onStart?.() === false) return failure('查询提示未发送成功，请重试')
       let fp
@@ -60,7 +60,7 @@ export async function queryBalance({ uid, owner, ck, device, userId, onStart, on
       const beforeConnect = async () => {
         try {
           if (await canContinue?.() === false) return false
-          entry = await readGameCredentials({ userId, uid, owner, game: 'gs', ck })
+          entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck })
           if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return false
           credentials.entry = entry
           return true

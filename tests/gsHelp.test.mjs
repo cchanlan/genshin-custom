@@ -107,3 +107,16 @@ test('command badge is removed and live help hints use the renamed entry',async(
  assert.ok(!html.includes('help-command'));assert.ok(!css.includes('.help-command'));assert.ok(!html.includes('#gs帮助'));assert.ok(!html.includes('#genshin'));assert.ok(!html.includes('发送模块指令，查看对应说明'))
  for(const rel of ['apps/genshinRoutine.js','apps/resinCraft.js','apps/payLog.js','apps/strategy.js','apps/takeBirthdayPhoto.js','model/mys/mysInfo.js','model/user.js','model/gachaLog.js'])assert.ok(!(await fs.readFile(new URL(rel,root),'utf8')).includes('#gs帮助'),rel)
 })
+
+test('移交小火花的查询不再注册，合成、分池完整明细与导出保留',()=>{
+ const hits=s=>rules.filter(r=>r.regex.test(s)).map(r=>r.id)
+ for(const s of ['#体力','#查询体力','#树脂','#原神体力','#星铁体力','*体力','#绝区零体力','#绝区体力','#星铁角色记录','#星铁抽卡记录','#星铁全部记录','#星铁导入记录','#星铁强制导入记录json'])assert.deepEqual(hits(s),[],s)
+ for(const [s,rule] of [['#合成体力+1','resinCraft.craft'],['#全部记录','gcLog.getLog'],['#星铁全部光锥记录','gcLog.getLog'],['#星铁角色池统计','gcLog.logCount'],['#星铁导出记录v4','gcLog.exportLog']])assert.ok(hits(s).includes(rule),s)
+})
+
+test('已标明星铁的抽卡链接交给小火花，不访问用户或记录',async()=>{
+ const {Handler}=classes.get('gcLog')
+ for (const msg of ['https://public-operation-hkrpg.example.invalid/common/gacha_record/?authkey=fixture','https://example.invalid/index.html?authkey=fixture&game_biz=hkrpg_cn']) {
+  const h=new Handler();h.e={msg};assert.equal(await h.logUrl(),false)
+ }
+})

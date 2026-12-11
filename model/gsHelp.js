@@ -1,7 +1,7 @@
 import {helpGroups} from './gsHelpCatalog.js'
 
 const moduleMeta = {
- daily: {key:'日常',description:'体力、余额、合成、派遣与一条龙',icon:'树脂',tips:[1,2]},
+ daily: {key:'日常',description:'余额、合成、派遣与一条龙',icon:'树脂',tips:[1,2]},
  account: {key:'账号',description:'UID绑定、Cookie与主子账号',icon:'绑定账号',tips:[1,3]},
  roles: {key:'角色',description:'角色武器、地图探索与挑战',icon:'role',tips:[0]},
  growth: {key:'养成',commandKey:'养成指南',description:'材料计算、攻略与角色别名',icon:'weapon',tips:[0]},

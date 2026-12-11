@@ -1,4 +1,5 @@
-import { readGameCredentials } from '../model/gameCredentials.js'
+import { isOtherUserMention, linkedScanId } from '../model/queryIdentity.js'
+import { readGameCredentials, isLoginUserId } from '../model/gameCredentials.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -32,8 +33,8 @@ async function harness(fn) {
   let apiUrl = 'https://example.invalid', reply = () => snapshot(), account = () => user, entryReads = 0, warningReply = true
   const credentials = options => { entryReads++; return readGameCredentials(options) }
   const e = { user_id: '42', reply: async message => { replies.push(message); return warningReply } }
-  const create = () => new Function('readGameCredentials','fs','crypto','path','NoteUser','YAML','runBalanceSession','validResourceBalances','validStarRailCache','getBalanceConfig','runGameOperation','findGameOperation','pruneEntries','setBoundedEntry','trimMap', source + '\nreturn getLiveStarRailBalance')(
-    credentials, fs, crypto, path, { create: async () => account() }, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, validStarRailCache, () => ({ apiUrl }), queue.run, queue.find, pruneEntries, setBoundedEntry, trimMap)
+  const create = () => new Function('isOtherUserMention','linkedScanId','isLoginUserId','readGameCredentials','fs','crypto','path','NoteUser','YAML','runBalanceSession','validResourceBalances','validStarRailCache','getBalanceConfig','runGameOperation','findGameOperation','pruneEntries','setBoundedEntry','trimMap', source + '\nreturn getLiveStarRailBalance')(
+    isOtherUserMention, linkedScanId, isLoginUserId, credentials, fs, crypto, path, { create: async () => account() }, YAML, async options => { calls.push(options); return reply(options) }, validResourceBalances, validStarRailCache, () => ({ apiUrl }), queue.run, queue.find, pruneEntries, setBoundedEntry, trimMap)
   const save = async value => { await fs.mkdir(path.dirname(cacheFile), { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(value)) }
   try {
     await fn({ run: create(), reload: () => { delete globalThis[memoryKey]; return create() }, e, user, calls, replies, queue, save, cacheFile, entryFile,
@@ -184,4 +185,11 @@ test('changed binding while queued cannot return the former account cache', () =
   assert.equal(result.available, false)
   assert.match(result.message, /绑定或登录状态已变更/)
   assert.equal(calls.length, 0)
+}))
+
+test('官机子账号扫码的星琼查询贯穿真实凭据读取与队列重验，不替其他成员查询',()=>harness(async ({run,e,entryFile,calls})=>{
+  const actor='qg_ABC0123456789DEF', self='bot-local'; Object.assign(e,{user_id:actor,originalUserId:actor,mainUserId:'42',self_id:self,at:self,atBot:true})
+  await fs.rename(entryFile,path.join(path.dirname(entryFile),actor+'.yaml'))
+  const result=await run(e,uid); assert.equal(result.available,true); assert.equal(calls.length,1)
+  e.at='qg_other'; const denied=await run(e,uid,{forceRefresh:true}); assert.equal(denied.available,false); assert.equal(calls.length,1)
 }))

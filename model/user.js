@@ -60,6 +60,8 @@ export default class User extends base {
       param[tmp[0]] = tmp[1]
     })
 
+    // ctrlcvs v2 QR returns a duplicated field label; normalize just that label, not the ticket.
+    if (param.cookie_token_v2 && typeof param.ltoken_v2 === "string") param.ltoken_v2 = param.ltoken_v2.replace(/^ltoken=/, "")
     if (!param.cookie_token && !param.cookie_token_v2) {
       await this.e.reply("发送Cookie不完整\n请退出米游社【重新登录】，刷新完整Cookie")
       return
@@ -136,7 +138,6 @@ export default class User extends base {
         "【#uid】当前绑定ck uid列表",
         "【#我的ck】查看当前绑定ck",
         "【#删除ck】删除当前绑定ck",
-        "【#体力】查询当前树脂",
         "【#原石】查看已保存余额与札记（首次获取会登录游戏）",
         "【#更新原石】重新获取最新余额（可能使在线游戏下线）",
         "【#原石统计】原石统计数据",
@@ -150,7 +151,6 @@ export default class User extends base {
           { text: "#删除ck", callback: "#删除ck" },
         ],
         [
-          { text: "#体力", callback: "#体力" },
           { text: "#原石", callback: "#原石" },
           { text: "#原石统计", callback: "#原石统计" },
         ],
@@ -166,7 +166,6 @@ export default class User extends base {
         "星穹铁道支持：",
         "【*uid】当前绑定ck uid列表",
         "【*删除ck】删除当前绑定ck",
-        "【*体力】查询当前开拓力",
         "【*星琼】查看缓存余额与开拓月历（首次获取需登录游戏）",
         "【*更新星琼】重新获取最新余额（可能使在线游戏下线）",
         "【*星琼统计】星琼统计数据",
@@ -177,7 +176,6 @@ export default class User extends base {
         [
           { text: "*uid", callback: "*uid" },
           { text: "*删除ck", callback: "*删除ck" },
-          { text: "*体力", callback: "*体力" },
         ],
         [
           { text: "*星琼", callback: "*星琼" },
@@ -338,7 +336,6 @@ export default class User extends base {
         [
           { text: "统计", callback: "#练度统计" },
           { text: "面板", callback: "#面板" },
-          { text: "体力", callback: "#体力" },
           { text: "原石", callback: "#原石" },
         ],
         [
