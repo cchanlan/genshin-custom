@@ -4,7 +4,7 @@ const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession}={}) {
  let current,offerNext,job,closed=false,ended=false,firstIdentity,lastMode
- const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.mode==='craft'?{count:o.craftCount}:{})})
+ const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.mode==='craft'?{count:o.craftCount,resinFallback:true}:{})})
  const resolveCurrent=value=>{const waiting=current;current=null;waiting?.resolve(value)}
  return {
   async request(options) {

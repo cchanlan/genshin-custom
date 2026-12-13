@@ -22,7 +22,13 @@ export function validCraftResult(r, uid, count, requestId) {
   if (!r || String(r.uid) !== String(uid) || r.count !== count || r.requestId !== requestId || !['verified_success', 'server_confirmed', 'reconciled_success', 'routine_ready', 'not_sent', 'server_rejected', 'unknown'].includes(r.status)) return false
   if(r.status==='routine_ready'){
     if(count!==3||r.completed!==true||!Number.isInteger(r.crafted)||r.crafted<0||r.crafted>3||!Number.isInteger(r.priorCount)||r.priorCount<0||r.priorCount>3||!Number.isInteger(r.stock)||r.stock<0||r.stock>5||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(Date.parse(r.queried_at)))return false
-    if(r.crafted>0)return r.reason==='supplement'&&r.crafted===3-Math.max(r.priorCount,Math.min(r.stock,3))&&['verified_success','server_confirmed','reconciled_success'].includes(r.craftResult?.status)&&validCraftResult(r.craftResult,uid,r.crafted,requestId)
+    if(r.crafted>0){
+      const proof=r.craftResult
+      if(!['verified_success','server_confirmed','reconciled_success'].includes(proof?.status)||!validCraftResult(proof,uid,r.crafted,requestId))return false
+      if(r.reason==='resin_fallback')return r.crafted===2 && r.priorCount===0 && r.stock===0 && Number.isInteger(r.resinBefore) && r.resinBefore>=120 && r.resinBefore<180 &&
+        (proof.status!=='verified_success'||(proof.before.original_resin===r.resinBefore&&proof.before.condensed_resin===0))
+      return r.reason==='supplement'&&r.crafted===3-Math.max(r.priorCount,Math.min(r.stock,3))
+    }
     return (r.reason==='history_ready'&&r.priorCount===3)||(r.reason==='stock_ready'&&r.stock>=3)||['daily_done','points_ready'].includes(r.reason)
   }
   if (r.status === 'reconciled_success') {
@@ -47,6 +53,7 @@ export function craftResultText(r) {
 }
 
 export function routineCraftText(r){
+ if(r.reason==='resin_fallback'&&r.crafted===2)return '已合成 2 个 · 消耗 120 树脂 / 2 晶核 / 200 摩拉'
  if(r.crafted>0)return '本次补合 '+r.crafted+' 个 · 消耗 '+(r.crafted*60)+' 树脂 / '+r.crafted+' 晶核 / '+(r.crafted*100)+' 摩拉'
  return ({history_ready:'今日已有已确认的合成记录，本次不再合成。',stock_ready:'当前已有 '+r.stock+' 个浓缩树脂，本次不再合成。',daily_done:'今日委托奖励已领完，本次不再为委托合成。',points_ready:'当前委托领奖进度已足够，本次不再合成。'})[r.reason]||'已有进度已核实，本次未合成。'
 }

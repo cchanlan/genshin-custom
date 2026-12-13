@@ -39,7 +39,7 @@ test('same UID manual and automatic share one daily completion',async()=>{
 test('routine waits for its account queue slot',async()=>{const f=fixture();let release,queued=false;const held=f.queue.run({identity:'gs:'+identity.owner+':'+identity.uid,kind:'craft'},()=>new Promise(r=>{release=r}));while(!release)await new Promise(r=>setImmediate(r));const waiting=f.run(identity,{onQueued:()=>{queued=true}});await new Promise(r=>setImmediate(r));assert.equal(queued,true);assert.equal(f.calls.length,0);release();await held;const result=await waiting;assert.equal(result.status,'completed');assert.equal(f.calls.length,4)})
 for(const kind of ['credentials','supports'])test(kind+' failure stops before craft',async()=>{const f=fixture(kind==='credentials'?{credentials:'请扫码登录'}:{supports:false});const r=await f.run(identity);assert.equal(r.status,'not_sent');assert.equal(f.calls.length,0)})
 test('failed start message never spends resources',async()=>{const f=fixture();await f.run(identity,{onStart:async()=>false});assert.equal(f.calls.length,0)})
-test('insufficient resin stops expedition and daily, next manual run may retry',async()=>{
+test('rejected craft without live continuation stops, next manual run may retry',async()=>{
  const f=fixture({results:{craft:{status:'server_rejected',completed:false,message:'树脂不足'}}});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'failed');f.now+=1000;await f.run(identity);assert.equal(f.calls.length,2);assert.ok(f.waits.some(x=>x>=64000));assert.notEqual(f.calls[0].options.eventKey,f.calls[1].options.eventKey)
 })
 test('unknown craft remains status only after reload and next day',async()=>{
@@ -223,3 +223,18 @@ test('report shows owned balances and update time; missing or wrong UID never be
   const result=await f.run(identity)
   assert.equal(result.status,'completed');assert.deepEqual(f.waits,[5000,5000])
  })
+
+test('two-item fallback claims commissions, skips unfinished expeditions and replays without spending',async()=>{
+ const f=fixture({results:{craft:{...progressResult(2,'resin_fallback'),resinBefore:120},expedition:{completed:true,status:'no_completed',claimed:0,redispatched:0}}})
+ const r=await f.run(identity),image=routineReport(r)
+ assert.equal(r.status,'completed');assert.equal(image.condensed,'2');assert.equal(image.resin,'120')
+ assert.match(image.rows[0].message,/合成 2 个/);assert.match(image.rows[1].message,/暂无/)
+ assert.equal(r.steps.daily.result.bonus,true);assert.equal(f.calls[2].options.claimOnly,true)
+ const again=fixture({record:r});assert.ok((await again.run(identity)).replayed);assert.equal(again.calls.length,0)
+})
+test('under 120 still collects available expeditions when daily points are insufficient',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'不足120'},daily:{status:'blocked',completed:false,crafted:0,stages:0,bonus:false}}})
+ const r=await f.run(identity)
+ assert.equal(r.status,'stopped');assert.equal(r.steps.expedition.result.claimed,2);assert.equal(r.steps.balance.state,'done')
+ assert.equal(routineReport(r).resin,'0');assert.equal(r.steps.daily.state,'failed')
+})

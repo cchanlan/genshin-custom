@@ -101,21 +101,9 @@ export const helpGroups = [
         "tag": "本人登录"
       },
       {
-        "command": "#一键委托",
-        "description": "按需合成至多2个浓缩，领取历练点与委托奖励",
-        "aliases": "需要足够长效历练点、材料和浓缩空位",
-        "rules": [
-          "dailyCommission.daily"
-        ],
-        "samples": [
-          "#一键委托"
-        ],
-        "tag": "本人登录"
-      },
-      {
         "command": "#原神一条龙",
-        "description": "补浓缩 → 派遣 → 委托领奖 → 更新原石",
-        "aliases": "最多3个；已有进度计入，完成步骤不重做",
+        "description": "按需合成浓缩 → 收取到期派遣并重派 → 领委托 → 更新原石",
+        "aliases": "体力满180最多合3个，120～179最多合2个，不足120跳过合成",
         "rules": [
           "genshinRoutine.routine"
         ],

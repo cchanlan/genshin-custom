@@ -17,7 +17,7 @@ const MAX_BODY = 2 * 1024 * 1024
 const RATE_KEY = Symbol.for('genshin.balance.api.session-rate.v1')
 const API_RATE_WINDOW_MS = 61_000
 async function reserveApiRateSlot(mode, owner) {
-  if (!['balance', 'legends', 'starrail', 'craft', 'expedition', 'daily', 'daily_claim', 'routine'].includes(mode)) return
+  if (!['balance', 'legends', 'starrail', 'craft', 'expedition', 'daily_claim', 'routine'].includes(mode)) return
   const state = globalThis[RATE_KEY] ||= { last: new Map(), tails: new Map() }
   const key = `${mode}:${owner}`
   pruneEntries(state.last, lastAt => !Number.isFinite(lastAt) || lastAt + API_RATE_WINDOW_MS <= Date.now())
@@ -104,7 +104,7 @@ function directHttp(spec, signal, agent) {
 }
 async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
   let gameDevice=''
-  if (['balance', 'legends','starrail','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode)) {
+  if (['balance', 'legends','starrail','craft','expedition','daily_claim', 'routine'].includes(mode)) {
     try { gameDevice=await getGameDevice({game:mode==='starrail'?'sr':'gs',owner,uid}) }
     catch { return {completed:false,message:'固定游戏设备记录读取失败，请联系管理员检查设备记录。'} }
   }
@@ -118,7 +118,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
       const base = { uid: Number(uid), requestId, completed: false, status: 'not_sent', message: '排队期间账号绑定或登录状态已变更，本次未发起新的游戏请求。' }
       if (mode === 'craft') return { ...base, count: craftCount }
       if (mode === 'expedition') return { ...base, claimed: 0, redispatched: 0 }
-      if (['daily','daily_claim'].includes(mode)) return { ...base, crafted: 0, stages: 0, bonus: false }
+      if (mode==='daily_claim') return { ...base, crafted: 0, stages: 0, bonus: false }
       return base
     }
   }
@@ -175,7 +175,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
     },10000)
     liveness.unref?.()
     ws.on('ping',()=>{lastInbound=Date.now()});ws.on('pong',()=>{lastInbound=Date.now()})
-    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily', 'daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
+    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
 
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
@@ -200,8 +200,8 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
         const m = JSON.parse(raw.toString())
         if (m.type === 'ready') {
           const transport = m.transport ?? 'json'
-          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode))) throw new Error('Invalid transport negotiation')
-          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance', 'legends','craft','expedition','daily', 'daily_claim', 'routine'].includes(mode)
+          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode))) throw new Error('Invalid transport negotiation')
+          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode)
           stats.udpEdgeAck = edgeAck
           stage = 'official_login'; ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
           const sendBinary = data => {

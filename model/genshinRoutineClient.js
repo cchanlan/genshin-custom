@@ -22,7 +22,7 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true } catch { return false }
 }
 export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false}={}) {
@@ -94,7 +94,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
       }})
     } catch {response={status:'unknown',message:'请求结果暂未确认，再次发送 #原神一条龙 只核查原请求。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
-    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason','uid','balances','primary_store_snapshot_seen'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason','resinBefore','uid','balances','primary_store_snapshot_seen'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
     if(name==='balance' && (!stepComplete(name,result) || String(result.uid)!==String(identity.uid))) {
      result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'

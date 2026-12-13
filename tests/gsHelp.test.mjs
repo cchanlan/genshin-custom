@@ -38,7 +38,7 @@ test('every active rule has a documented example or an explicit passive explanat
 })
 test('all old standalone help handlers are removed',()=>{
  for(const id of helpCoverage.removedHelp){assert.equal(rules.some(r=>r.id===id),false);const [file,fn]=id.split('.');assert.equal(typeof classes.get(file).instance[fn],'undefined')}
- for(const command of ['#合成体力帮助','#合成体力 帮助','#探索派遣帮助','#一键委托帮助','#原神一条龙帮助','#记录帮助','#抽卡帮助','#安卓帮助','#苹果帮助','#电脑帮助','#pc帮助','#ios帮助','#体力帮助','#Cookie帮助','#攻略帮助','#攻略说明','#充值记录帮助','#消费统计帮助'])assert.equal(rules.some(r=>r.regex.test(command)),false,command+' still registered')
+ for(const command of ['#合成体力帮助','#合成体力 帮助','#探索派遣帮助','#一键委托','#一键委托帮助','#原神一条龙帮助','#记录帮助','#抽卡帮助','#安卓帮助','#苹果帮助','#电脑帮助','#pc帮助','#ios帮助','#体力帮助','#Cookie帮助','#攻略帮助','#攻略说明','#充值记录帮助','#消费统计帮助'])assert.equal(rules.some(r=>r.regex.test(command)),false,command+' still registered')
 })
 test('main and module commands exclusively match the help route',()=>{
  assert.deepEqual(rules.filter(r=>r.regex.test('#原神帮助')).map(r=>r.id),['gsHelp.help'])
@@ -73,6 +73,10 @@ test('UID deletion requires an index; no misleading current-UID default',async()
 })
 test('compatibility help covers the catalog and README lists module entry points',async()=>{
  const readme=await fs.readFile(new URL('README.md',root),'utf8'),legacy=JSON.parse((await fs.readFile(new URL('defSet/bot/help.yaml',root),'utf8')).replace(/^#.*\n/,''))
+ const usage=await fs.readFile(new URL('docs/usage.md',root),'utf8')
+ for(const text of [gsHelpText('daily'),JSON.stringify(legacy),readme,usage]){
+  assert.doesNotMatch(text,/一键委托/);assert.match(text,/180/);assert.match(text,/120/)
+ }
  for(const entry of entries)assert.ok(legacy.some(g=>g.list.some(e=>e.title===entry.command)),entry.command)
  for(const m of helpModules){assert.ok(readme.includes(m.command));assert.ok(legacy.some(g=>g.list.some(e=>e.title===m.command)));const text=gsHelpText(m.id);for(const entry of helpGroups.find(g=>g.id===m.id).entries)assert.ok(text.includes(entry.command))}
 })
