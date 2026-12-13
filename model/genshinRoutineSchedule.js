@@ -48,7 +48,7 @@ export function createRoutineScheduler({store=routineStore(),clock=Date.now,reso
       const identity=await resolveIdentity(sub)
       if(identity.message) result={status:'not_sent',message:identity.message}
       else if(String(identity.uid)!==sub.uid || String(identity.owner)!==sub.owner || String(identity.userId)!==sub.userId) result={status:'not_sent',message:'当前绑定账号已变更，自动一条龙未执行。请用新账号重新开启。'}
-      else result=await run(identity,{recoveryOnly:recovery,subscription:sub,canContinue:async()=>{const live=await this.get(sub);if(!live?.enabled || live.revision!==sub.revision)return false;const fresh=await resolveIdentity(sub);return !fresh.message&&String(fresh.uid)===sub.uid&&String(fresh.owner)===sub.owner&&String(fresh.userId)===sub.userId}})
+      else result=await run(identity,{recoveryOnly:recovery,subscription:sub,invocation:sub.revision+':'+slot,canContinue:async()=>{const live=await this.get(sub);if(!live?.enabled || live.revision!==sub.revision)return false;const fresh=await resolveIdentity(sub);return !fresh.message&&String(fresh.uid)===sub.uid&&String(fresh.owner)===sub.owner&&String(fresh.userId)===sub.userId}})
      } catch {result={status:'not_sent',message:'自动一条龙准备失败，本次未继续，请查看账号绑定与登录状态。'}}
      if(result.busy){await edit(all=>{const live=all.find(x=>same(x,sub));if(live?.revision===sub.revision){if(recovery){live.job={...live.job,state:'running',retryAt:clock()+30000};live.lastMessage=result.message||'游戏操作仍在排队'}else{live.job=null;live.nextAt=slot}}});continue}
      await edit(all=>{const live=all.find(x=>same(x,sub));if(live?.revision===sub.revision){live.job={...live.job,state:'delivery',result,deliveries:0,retryAt:clock()};live.lastMessage=result.message||result.status}})

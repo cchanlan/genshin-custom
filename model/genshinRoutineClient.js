@@ -25,7 +25,7 @@ async function capability(identity) {
  try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true } catch { return false }
 }
 export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,balance:refreshRoutineBalance}}={}) {
- return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false}={}) {
+ return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation=''}={}) {
   const id=String(identity.owner)+':'+String(identity.uid)
   const token=Symbol('routine')
   return queue({identity:'gs:'+id,kind:'routine',token,onQueued},async()=>{
@@ -42,10 +42,18 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     if(record) await store.archive(id,record)
     record=null
    }
+   const seenInvocations=Array.isArray(record?.invocations)?record.invocations:[]
+   const isNewInvocation=!!invocation && !seenInvocations.includes(invocation)
+   if(record && isNewInvocation) record.invocations=[...seenInvocations,invocation].slice(-8)
    if(record?.status==='completed' && !keys.filter(k=>k!=='balance').every(k=>record.steps[k]?.state==='done' && stepComplete(k,record.steps[k].result)))throw Error('incomplete legacy completion record')
    if(record?.status==='completed' && record.steps.balance?.state==='done') {
     if(!keys.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completion record')
-    return {...record,replayed:true}
+    // A repeated delivery of the same message replays the saved report. A new
+    // invocation re-checks the later steps (realm coin and weekly exchange once
+    // available, balance here); confirmed daily steps stay done.
+    if(!isNewInvocation) return {...record,replayed:true}
+    delete record.steps.balance
+    record.status='running';record.message=''
    }
    if(recoveryOnly && !unresolved) return record || {status:'not_sent',message:'没有需要核查的一条龙任务。'}
    const stopped=message=>record?{...record,status:unresolved?'pending':'stopped',message}:{status:'not_sent',message}
@@ -55,7 +63,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(!await supports(identity)) return stopped('游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
    if(!unresolved && await canContinue()===false) return stopped('账号或自动设置已变更，本次未开始新步骤。')
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
-   if(!record) record={version:1,uid:String(identity.uid),owner:String(identity.owner),day:today,runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{}}
+   if(!record) record={version:1,uid:String(identity.uid),owner:String(identity.owner),day:today,runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},invocations:invocation?[invocation]:[]}
    record.message=''
    session=sessionFactory()
    // Resolve every uncertain request before creating any new operation, even

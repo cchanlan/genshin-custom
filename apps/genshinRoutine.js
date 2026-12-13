@@ -61,7 +61,9 @@ export class genshinRoutine extends plugin {
    }catch{await this.reply('自动任务暂未保存；若一条龙正在执行，请等待结束后再修改时间。')}
    return true
   }
-  const record=await runGenshinRoutine(identity,{onStart:recovering=>this.reply(this.warning(recovering)),onQueued:position=>this.reply('一条龙已加入游戏操作队列，当前排第 '+position+' 位。'),canContinue:async()=>{const current=await this.identity(e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId}})
+  const messageId=e.message_id??e.msg_id??e.seq
+  const invocation=messageId==null?'':[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
+  const record=await runGenshinRoutine(identity,{invocation,onStart:recovering=>this.reply(this.warning(recovering)),onQueued:position=>this.reply('一条龙已加入游戏操作队列，当前排第 '+position+' 位。'),canContinue:async()=>{const current=await this.identity(e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId}})
   await this.report(record,msg=>this.reply(msg));return true
  }
 }
