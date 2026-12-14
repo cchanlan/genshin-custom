@@ -238,3 +238,34 @@ test('under 120 still collects available expeditions when daily points are insuf
  assert.equal(r.status,'stopped');assert.equal(r.steps.expedition.result.claimed,2);assert.equal(r.steps.balance.state,'done')
  assert.equal(routineReport(r).resin,'0');assert.equal(r.steps.daily.state,'failed')
 })
+
+for(const [stock,crafted] of [[3,0],[2,1]])test(`legacy stock cap at ${stock}: only a new command can resume blocked commissions`,async()=>{
+ const blocked={status:'blocked',completed:false,crafted:0,stages:0,bonus:false,day:gameDay(start)}
+ const old=fixture({results:{craft:{...progressResult(crafted,crafted?'supplement':'stock_ready'),stock},daily:blocked}})
+ const record=await old.run(identity,{invocation:'old'})
+ assert.equal(record.status,'stopped')
+ const topUp={...progressResult(2,'supplement'),stock:3,priorCount:crafted,craftPlanVersion:2,resinBefore:120}
+ const f=fixture({record,results:{craft:topUp}})
+ assert.equal((await f.run(identity,{invocation:'old'})).replayed,true)
+ await f.run(identity,{invocation:'restore',recoveryOnly:true})
+ assert.equal(f.calls.length,0)
+ const result=await f.run(identity,{invocation:'fresh'})
+ assert.equal(result.status,'completed')
+ assert.deepEqual(f.calls.map(x=>x.name),['craft','daily','balance'])
+ assert.notEqual(f.calls[0].options.eventKey,record.steps.craft.eventKey)
+ assert.equal(f.calls[1].options.claimOnly,true)
+ assert.equal(result.steps.craft.result.craftPlanVersion,2)
+ assert.equal(routineReport(result).resin,'120')
+ assert.deepEqual(result.steps.expedition,record.steps.expedition)
+ assert.equal((await f.run(identity,{invocation:'fresh'})).replayed,true)
+ await f.run(identity,{invocation:'next'})
+ assert.deepEqual(f.calls.map(x=>x.name),['craft','daily','balance','balance'])
+})
+
+test('an unconfirmed commission is checked before a skipped batch can be reconsidered',async()=>{
+ const first=fixture({results:{craft:{...progressResult(0,'stock_ready'),stock:3},daily:{status:'unknown',completed:false}}})
+ const record=await first.run(identity,{invocation:'old'})
+ const f=fixture({record,results:{daily:{status:'unknown',completed:false}}})
+ assert.equal((await f.run(identity,{invocation:'new'})).status,'pending')
+ assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['daily',true]])
+})

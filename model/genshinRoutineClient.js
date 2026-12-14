@@ -22,7 +22,19 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===2 } catch { return false }
+}
+// Reassess a skipped batch on a fresh command, e.g. after making room in
+// the bag. A v1 one-item top-up may also have left commissions blocked.
+function needsCapacityRecheck(record) {
+ const craft=record.steps.craft?.result, daily=record.steps.daily
+ if(craft?.status!=='routine_ready'||craft.day!==record.day)return false
+ if(daily){
+  const r=daily.result
+  if(daily.state!=='failed'||r?.status!=='blocked'||r.completed!==false||r.crafted!==0||r.stages!==0||r.bonus!==false)return false
+ }
+ if(craft.reason==='stock_ready')return craft.crafted===0 && craft.stock>=3 && craft.stock<=5 && craft.priorCount<2
+ return (craft.craftPlanVersion??1)===1 && craft.reason==='supplement' && craft.stock===2 && craft.crafted===1 && craft.priorCount===0
 }
 export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation=''}={}) {
@@ -45,6 +57,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    const seenInvocations=Array.isArray(record?.invocations)?record.invocations:[]
    const isNewInvocation=!!invocation && !seenInvocations.includes(invocation)
    if(record && isNewInvocation) record.invocations=[...seenInvocations,invocation].slice(-8)
+   if(record && invocation && !isNewInvocation && !unresolved && record.status==='stopped' && needsCapacityRecheck(record))return {...record,replayed:true}
    if(record?.status==='completed' && !keys.filter(k=>k!=='balance').every(k=>record.steps[k]?.state==='done' && stepComplete(k,record.steps[k].result)))throw Error('incomplete legacy completion record')
    if(record?.status==='completed' && record.steps.balance?.state==='done') {
     if(!keys.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completion record')
@@ -72,7 +85,11 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    const executionOrder=[...pendingKeys,...keys]
    for(const name of executionOrder) {
     let step=record.steps[name]
-    if(step?.state==='done') continue
+    if(step?.state==='done') {
+     // A new attempt gets its own event key. The server checks today's
+     // confirmed crafts again, including any successful earlier supplement.
+     if(name!=='craft'||!isNewInvocation||recoveryOnly||!needsCapacityRecheck(record))continue
+    }
     const recovering=step?.state==='pending'
     if(recovering && step.userId && step.userId!==String(identity.userId)) {record.status='pending';record.message='上次请求由其他已绑定用户发起，请用原发起账号核查结果。';break}
     if(!recovering && (recoveryOnly || record.day!==gameDay(clock()))) {
@@ -102,7 +119,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
       }})
     } catch {response={status:'unknown',message:'请求结果暂未确认，再次发送 #原神一条龙 只核查原请求。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
-    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','reason','resinBefore','uid','balances','primary_store_snapshot_seen'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','craftPlanVersion','reason','resinBefore','uid','balances','primary_store_snapshot_seen'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
     if(name==='balance' && (!stepComplete(name,result) || String(result.uid)!==String(identity.uid))) {
      result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'

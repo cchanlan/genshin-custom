@@ -22,14 +22,29 @@ export function validCraftResult(r, uid, count, requestId) {
   if (!r || String(r.uid) !== String(uid) || r.count !== count || r.requestId !== requestId || !['verified_success', 'server_confirmed', 'reconciled_success', 'routine_ready', 'not_sent', 'server_rejected', 'unknown'].includes(r.status)) return false
   if(r.status==='routine_ready'){
     if(count!==3||r.completed!==true||!Number.isInteger(r.crafted)||r.crafted<0||r.crafted>3||!Number.isInteger(r.priorCount)||r.priorCount<0||r.priorCount>3||!Number.isInteger(r.stock)||r.stock<0||r.stock>5||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(Date.parse(r.queried_at)))return false
+    // Historical results without a version used three as the stock target.
+    const version=r.craftPlanVersion??1
+    if(version!==1 && version!==2)return false
+    const stockLimit=version===2?5:3
+    const minBatch=version===2?2:1
+    const planned=Math.min(3-r.priorCount,stockLimit-r.stock)
     if(r.crafted>0){
+      if(r.crafted<minBatch)return false
       const proof=r.craftResult
       if(!['verified_success','server_confirmed','reconciled_success'].includes(proof?.status)||!validCraftResult(proof,uid,r.crafted,requestId))return false
-      if(r.reason==='resin_fallback')return r.crafted===2 && r.priorCount===0 && r.stock===0 && Number.isInteger(r.resinBefore) && r.resinBefore>=120 && r.resinBefore<180 &&
-        (proof.status!=='verified_success'||(proof.before.original_resin===r.resinBefore&&proof.before.condensed_resin===0))
-      return r.reason==='supplement'&&r.crafted===3-Math.max(r.priorCount,Math.min(r.stock,3))
+      if(proof.before && proof.before.condensed_resin!==r.stock)return false
+      if(version===2 || r.reason==='resin_fallback'){
+        if(!Number.isSafeInteger(r.resinBefore)||r.resinBefore<120)return false
+        if(proof.status==='verified_success'&&proof.before.original_resin!==r.resinBefore)return false
+        if(planned===3 && r.resinBefore<180)return r.reason==='resin_fallback' && r.crafted===2
+      }
+      if(version===2 && r.reason==='material_fallback'){
+        if(planned!==3 || r.crafted!==2)return false
+        return proof.status!=='verified_success'||Math.min(proof.before.crystal_core,Math.floor(proof.before.mora/100))===2
+      }
+      return r.reason==='supplement' && r.crafted===planned
     }
-    return (r.reason==='history_ready'&&r.priorCount===3)||(r.reason==='stock_ready'&&r.stock>=3)||['daily_done','points_ready'].includes(r.reason)
+    return (r.reason==='history_ready'&&3-r.priorCount<minBatch)||(r.reason==='stock_ready'&&stockLimit-r.stock<minBatch)||['daily_done','points_ready'].includes(r.reason)
   }
   if (r.status === 'reconciled_success') {
     const c=r.confirmation
