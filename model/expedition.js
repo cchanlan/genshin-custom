@@ -1,5 +1,5 @@
 import { craftIdentity } from './resinCraft.js'
-export const expeditionHelp = '发送 #探索派遣：领取已完成的探索派遣奖励，再按原角色、原地点、原时长重新派遣。\n需绑定当前本人原神UID、CK及登录凭据；未完成的派遣不会召回。'
+export const expeditionHelp = '派遣仅随 #原神一条龙 执行：领取已完成的探索派遣奖励，再按原角色、原地点、原时长重新派遣。\n需绑定当前本人原神UID、CK及登录凭据；未完成的派遣不会召回。'
 export function expeditionIdentity(user,e) {
  const identity=craftIdentity(user,e)
  return identity.message ? {message:identity.message.replaceAll('合成体力','探索派遣').replaceAll('不能替他人合成','不能替他人操作派遣')} : identity

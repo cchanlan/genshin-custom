@@ -21,11 +21,9 @@ for(const mode of ['expedition','expedition_status'])test('transport '+mode+' se
  server.on('connection',ws=>ws.once('message',b=>{start=JSON.parse(b);ws.send(JSON.stringify({type:'ready',transport:mode==='expedition'?'udp-brotli-v1':'json'}));ws.send(JSON.stringify({type:'result',result:{completed:false,status:'not_sent'}}))}))
  try{await runBalanceSession({apiUrl:'http://127.0.0.1:'+server.address().port,uid,owner:'7',mode,requestId:id,credentials:{ck:'never-send-this',entry:{stoken:'never-send-this',mid:'never-send-this'}}});assert.equal(start.requestId,id);assert.equal(start.mode,mode);assert.equal(JSON.stringify(start).includes('never-send-this'),false)}finally{await new Promise(r=>server.close(r))}
 })
-const app=await fs.readFile(new URL('../apps/expedition.js',import.meta.url),'utf8');const method=app.slice(app.indexOf(' async expedition(){'),app.lastIndexOf('\n}'))
-for(const kind of ['no_uid','no_ck','success'])test('handler '+kind,async()=>{
- let calls=0,replies=[];const selected=kind==='no_uid'?{...user,getUid:()=>''}:kind==='no_ck'?{...user,getUidData:()=>({type:'reg'})}:user
- const H=new Function('NoteUser','expeditionIdentity','expeditionHelp','runExpedition','expeditionResultText','return class {'+method+'}')({create:async()=>selected},expeditionIdentity,expeditionHelp,async o=>{calls++;assert.equal(o.uid,uid);return {message:'ok'}},r=>r.message)
- const h=new H();h.e={msg:kind==='help'?'#探索派遣帮助':'#探索派遣',user_id:42,message_id:'msg'};h.reply=async x=>{replies.push(x);return true};await h.expedition();assert.equal(calls,kind==='success'?1:0);assert.equal(replies.length,1)
+test('no standalone expedition or commission app remains registered',async()=>{
+ const files=await fs.readdir(new URL('../apps/',import.meta.url));assert.equal(files.includes('expedition.js'),false);assert.equal(files.includes('dailyCommission.js'),false)
+ const {helpGroups}=await import('../model/gsHelpCatalog.js');const entries=helpGroups.flatMap(g=>g.entries)
+ for(const command of ['#探索派遣','#一键探索派遣','#一键委托'])assert.equal(entries.some(e=>e.samples.includes(command)),false)
+ assert.match(expeditionHelp,/#原神一条龙/)
 })
-
-test('only the action matches; help moved to gs help',()=>{const match=app.match(/reg:'([^']+)'/);assert.ok(match);const reg=new RegExp(match[1]);assert.ok(reg.test('#探索派遣'));assert.equal(reg.test('#探索派遣帮助'),false);assert.equal(reg.test('#探索派遣3'),false);assert.equal(reg.test('#探索派遣 @123'),false)})

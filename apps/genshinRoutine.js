@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
@@ -16,7 +17,7 @@ export class genshinRoutine extends plugin {
    sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}
  }
- warning(recovering){return recovering?'正在核查上次一条龙进度，确认后继续未完成步骤，已完成的不会重做。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
+ warning(recovering){return recovering?'正在核查上次一条龙的未确认请求；核实前不重复操作。新的独立指令会在核实后重新检查本轮全部步骤。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
  async identity(e){try{return routineIdentity(await NoteUser.create(e),e)}catch{return {message:'账号读取失败，请稍后重试。'}}}
  async sendTo(sub,message){
   const bot=Bot[sub.selfId] || (String(Bot.uin||Bot.self_id||'')===String(sub.selfId)?Bot:null)
@@ -62,7 +63,7 @@ export class genshinRoutine extends plugin {
    return true
   }
   const messageId=e.message_id??e.msg_id??e.seq
-  const invocation=messageId==null?'':[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
+  const invocation=messageId==null?'manual:'+crypto.randomBytes(16).toString('hex'):[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
   const record=await runGenshinRoutine(identity,{invocation,onStart:recovering=>this.reply(this.warning(recovering)),onQueued:position=>this.reply('一条龙已加入游戏操作队列，当前排第 '+position+' 位。'),canContinue:async()=>{const current=await this.identity(e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId}})
   await this.report(record,msg=>this.reply(msg));return true
  }

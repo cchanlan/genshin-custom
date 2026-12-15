@@ -7,8 +7,8 @@ export function routineReport(record,now=Date.now()) {
  const crafted=craft?.state==='done'?(craft.result?.status==='routine_ready'?craft.result.crafted:3):craft?.state==='failed'&&['not_sent','server_rejected'].includes(craft.result?.status)?0:null
  const duration=Object.values(record.steps||{}).reduce((n,s)=>n+(Number.isFinite(s.startedAt)?Math.max(0,(s.finishedAt||s.startedAt)-s.startedAt):0),0)
  return {
-  uid:record.uid,day:record.day,success:record.status==='completed',title:record.status==='completed'?'今日旅程，已完成':'旅程暂歇，进度已保存',
-  subtitle:record.status==='completed'?'树脂已收好，冒险的收获已整理。':'已确认的步骤不会重做，剩余结果如实记录。',
+  uid:record.uid,day:record.day,success:record.status==='completed',title:record.status==='completed'?'本轮旅程，已完成':'旅程暂歇，进度已保存',
+  subtitle:record.status==='completed'?'树脂已收好，冒险的收获已整理。':'本轮结果独立保存，未知操作先核实。',
   finished:displayTime(record.completedAt||record.updatedAt||now),duration:duration<60000?Math.ceil(duration/1000)+'秒':Math.floor(duration/60000)+'分'+Math.ceil(duration%60000/1000)+'秒',
   hasBalance,primogems:hasBalance?format(balance.result.balances.primogems):'—',mora:hasBalance?format(balance.result.balances.mora):'—',
   balanceTime:hasBalance?displayTime(Date.parse(balance.result.queried_at)):'尚未更新',

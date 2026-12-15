@@ -21,6 +21,7 @@ export const craftResourceKeys = ['original_resin', 'crystal_core', 'mora', 'con
 export function validCraftResult(r, uid, count, requestId) {
   if (!r || String(r.uid) !== String(uid) || r.count !== count || r.requestId !== requestId || !['verified_success', 'server_confirmed', 'reconciled_success', 'routine_ready', 'not_sent', 'server_rejected', 'unknown'].includes(r.status)) return false
   if(r.status==='routine_ready'){
+    if(r.craftPlanVersion===3)return validCurrentRoutineCraft(r,uid,count,requestId)
     if(count!==3||r.completed!==true||!Number.isInteger(r.crafted)||r.crafted<0||r.crafted>3||!Number.isInteger(r.priorCount)||r.priorCount<0||r.priorCount>3||!Number.isInteger(r.stock)||r.stock<0||r.stock>5||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(Date.parse(r.queried_at)))return false
     // Historical results without a version used three as the stock target.
     const version=r.craftPlanVersion??1
@@ -68,7 +69,24 @@ export function craftResultText(r) {
 }
 
 export function routineCraftText(r){
+ if(r.craftPlanVersion===3&&r.crafted===0)return ({stock_ready:'当前已有 '+r.stock+' 个浓缩树脂，空位不足 2 个，跳过合成。',low_resin:'当前树脂 '+r.resinBefore+'，不足 120，跳过合成。',material_shortfall:'当前晶核或摩拉不足以合成 2 个，跳过合成。',recipe_locked:'尚未解锁浓缩树脂配方，跳过合成。'})[r.reason]||'本轮未合成。'
  if(r.reason==='resin_fallback'&&r.crafted===2)return '已合成 2 个 · 消耗 120 树脂 / 2 晶核 / 200 摩拉'
  if(r.crafted>0)return '本次补合 '+r.crafted+' 个 · 消耗 '+(r.crafted*60)+' 树脂 / '+r.crafted+' 晶核 / '+(r.crafted*100)+' 摩拉'
  return ({history_ready:'今日已有已确认的合成记录，本次不再合成。',stock_ready:'当前已有 '+r.stock+' 个浓缩树脂，本次不再合成。',daily_done:'今日委托奖励已领完，本次不再为委托合成。',points_ready:'当前委托领奖进度已足够，本次不再合成。'})[r.reason]||'已有进度已核实，本次未合成。'
+}
+
+function validCurrentRoutineCraft(r,uid,count,requestId){
+ const b=r.resourcesBefore
+ if(count!==3||r.completed!==true||r.priorCount!==0||!Number.isInteger(r.crafted)||r.crafted<0||r.crafted>3||!craftResourceKeys.every(k=>Number.isSafeInteger(b?.[k])&&b[k]>=0)||b.condensed_resin>5||r.stock!==b.condensed_resin||r.resinBefore!==b.original_resin||typeof r.recipeUnlocked!=='boolean'||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(Date.parse(r.queried_at)))return false
+ const slots=5-r.stock,planned=Math.min(3,slots),resinCount=Math.floor(b.original_resin/60),materials=Math.min(b.crystal_core,Math.floor(b.mora/100))
+ let expected=Math.min(planned,resinCount,materials),reason='supplement'
+ if(slots<2){expected=0;reason='stock_ready'}
+ else if(!r.recipeUnlocked){expected=0;reason='recipe_locked'}
+ else if(b.original_resin<120){expected=0;reason='low_resin'}
+ else if(materials<2){expected=0;reason='material_shortfall'}
+ else if(expected<planned)reason=resinCount<expected+1?'resin_fallback':'material_fallback'
+ if(r.crafted!==expected||r.reason!==reason)return false
+ if(!expected)return r.craftResult===undefined
+ const proof=r.craftResult
+ return ['verified_success','server_confirmed','reconciled_success'].includes(proof?.status)&&validCraftResult(proof,uid,expected,requestId)&&(!proof.before||craftResourceKeys.every(k=>proof.before[k]===b[k]))
 }

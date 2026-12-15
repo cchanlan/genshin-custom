@@ -1,15 +1,15 @@
 import { runBalanceSession } from './balanceTransport.js'
-const order=['craft','expedition','daily_claim','balance']
+const order=['craft','expedition','daily_claim','realm_coin','realm_fetter','realm_resin','balance']
 const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已中断，请再次发送原指令核查进度，已完成步骤不会重做。'})
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession}={}) {
  let current,offerNext,job,closed=false,ended=false,firstIdentity,lastMode
- const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.mode==='craft'?{count:o.craftCount,resinFallback:true,craftPlanVersion:2}:{})})
+ const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.mode==='craft'?{count:o.craftCount,resinFallback:true,craftPlanVersion:3}:{})})
  const resolveCurrent=value=>{const waiting=current;current=null;waiting?.resolve(value)}
  return {
   async request(options) {
    if(options.mode.endsWith('_status'))return transport(options)
-   if(closed||ended)return unknown()
+   if(closed||ended)return {...unknown(),startSent:false}
    if(current||!order.includes(options.mode))return unknown()
    if(firstIdentity&&firstIdentity!==String(options.owner)+':'+String(options.uid))return unknown()
    if(lastMode&&order.indexOf(options.mode)<=order.indexOf(lastMode))return unknown()

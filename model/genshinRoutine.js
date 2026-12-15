@@ -1,7 +1,9 @@
+import {validRealmResult,realmText} from './realmValidation.mjs'
+const realmMode={realmCoin:'realm_coin',realmFetter:'realm_fetter',realmResin:'realm_resin'}
 import { validResourceBalances } from './balanceValidation.js'
 import { craftIdentity, routineCraftText } from './resinCraft.js'
 export const routineRule = '^#(?:原神一条龙(?:状态)?|(?:开启|关闭)自动.*原神(?:自动)?一条龙)$'
-export const routineHelp = '原神一条龙：核对已有进度，按需补合浓缩树脂 → 领取到期派遣并按原配置重派，无可领则跳过 → 领取历练点和委托额外奖励 → 更新原石余额。\n全程一次登录，在同一游戏连接内完成四步后退出，结果图显示更新后的原石和摩拉，并同步原石查询缓存；中断后保留进度，已完成步骤不重做。\n一条龙每次只合2个或3个，背包最多放5个。体力满180优先合3个，满120且只能合2个时就合2个，凑不够2个就跳过。当天已确认的合成计入3个上限。今日奖励已领或领奖进度足够时不再合成；委托步骤不会额外合成。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。\n手动：#原神一条龙\n每日定时：#开启自动+08:00+原神一条龙\n关闭：#关闭自动原神一条龙\n查看：#原神一条龙状态\n也支持“原神自动一条龙”和不写加号。时间使用北京时间24小时制；每日04:00换日。03:48至03:59不开始新任务。\n同一UID同一游戏日共用进度，已成功步骤不重做；结果未确认时先核查原请求，确认后继续；材料不足不阻断可安全处理的后续步骤。登录游戏可能使同账号在线游戏下线。'
+export const routineHelp = '原神一条龙：重新读取当前背包和树脂，按空位合成浓缩树脂 → 领取到期派遣并按原配置重派，无可领则跳过 → 领取历练点和委托额外奖励 → 领取洞天宝钱 → 领取洞天角色好感 → 每周兑换须臾树脂 → 更新原石余额。\n全程一次登录，在同一游戏连接内完成七步后退出，结果图显示更新后的原石和摩拉，并同步原石查询缓存；中断时先核查原请求；每条独立新指令重新检查七步。\n一条龙每次只合2个或3个，背包最多放5个。体力满180优先合3个，满120且只能合2个时就合2个，凑不够2个就跳过。每轮最多合3个，不累计限制当天合成次数；当前已有3个可再合2个、已有2个可再合3个。委托已领完也不影响本轮按需合成；委托步骤自身不额外合成。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。\n手动：#原神一条龙\n每日定时：#开启自动+08:00+原神一条龙\n关闭：#关闭自动原神一条龙\n查看：#原神一条龙状态\n也支持“原神自动一条龙”和不写加号。时间使用北京时间24小时制；每日04:00换日。03:48至03:59不开始新任务。\n同一UID串行执行；每次独立触发都新建本轮进度，上一轮完成不阻止本轮执行。上次结果不明时先核查原请求，核实后再开始新一轮；材料不足不阻断可安全处理的后续步骤。每条新的手动指令或定时触发都会重新检查全部七步：派遣只领当前已到期的，并按原角色、地点、时长重新派遣；进行中的不动。每周任意一天均可兑换须臾树脂，同一角色每周最多1份，使用当次货架及余额核对；不足时下次再检查，已兑不重买，道具留在背包不自动使用。同一消息重复投递只回放原结果。领取或扣币结果不明时停止后续步骤，只核查原请求。登录游戏可能使同账号在线游戏下线。'
 export function parseRoutineCommand(message) {
  const msg = String(message || '').trim().replaceAll('：', ':')
  if (msg === '#原神一条龙') return { action: 'run' }
@@ -28,15 +30,17 @@ export function nextRun(time,now=Date.now()) {
  return stamp>now ? stamp : stamp+86400000
 }
 export function displayTime(now) { return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(now)) }
-export const stepNames = { craft:'浓缩树脂', expedition:'探索派遣', daily:'每日委托', balance:'更新原石' }
+export const stepNames = { craft:'浓缩树脂', expedition:'探索派遣', daily:'每日委托', realmCoin:'洞天宝钱', realmFetter:'角色好感', realmResin:'每周树脂', balance:'更新原石' }
 export function stepComplete(name,result) {
  if(!result?.completed) return false
+ if(realmMode[name])return validRealmResult(result,realmMode[name],result.uid)&&result.completed
  if(name==='balance') return result.primary_store_snapshot_seen===true && validResourceBalances(result,result.uid,['primogems','mora','intertwined_fate','acquaint_fate'])
- if(name==='craft') return !(result.craftPlanVersion===2 && result.crafted===1) && result.count===3 && (['verified_success','server_confirmed','reconciled_success'].includes(result.status)||(result.status==='routine_ready'&&Number.isInteger(result.crafted)&&result.crafted>=0&&result.crafted<=3))
+ if(name==='craft') return !([2,3].includes(result.craftPlanVersion) && result.crafted===1) && result.count===3 && (['verified_success','server_confirmed','reconciled_success'].includes(result.status)||(result.status==='routine_ready'&&Number.isInteger(result.crafted)&&result.crafted>=0&&result.crafted<=3))
  if(name==='expedition') return (result.status==='no_completed' && result.claimed===0 && result.redispatched===0) || (result.status==='completed' && result.claimed>0 && result.claimed===result.redispatched)
  return ['completed','already_done'].includes(result.status) && result.crafted===0
 }
 export function stepText(name,result) {
+ if(realmMode[name])return realmText(result)
  if(name==='balance' && stepComplete(name,result)) return '原石与摩拉余额已更新，原石查询缓存已同步'
  if(name==='craft'&&result.status==='routine_ready'&&stepComplete(name,result))return routineCraftText(result)
  if(name==='craft' && stepComplete(name,result)) return '已合成 3 个 · 消耗 180 树脂 / 3 晶核 / 300 摩拉'

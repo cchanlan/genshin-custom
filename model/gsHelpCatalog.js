@@ -89,21 +89,9 @@ export const helpGroups = [
         "tag": "本人登录"
       },
       {
-        "command": "#探索派遣",
-        "description": "领取已完成派遣，再按原角色、地点、时长重派",
-        "aliases": "未完成的派遣保留",
-        "rules": [
-          "expedition.expedition"
-        ],
-        "samples": [
-          "#探索派遣"
-        ],
-        "tag": "本人登录"
-      },
-      {
         "command": "#原神一条龙",
-        "description": "按需合成浓缩 → 收取到期派遣并重派 → 领委托 → 更新原石",
-        "aliases": "体力满180最多合3个，120～179最多合2个，不足120跳过合成",
+        "description": "每次重新合成检查 → 到期派遣领取重派 → 委托 → 洞天宝钱/好感 → 周树脂 → 余额",
+        "aliases": "180树脂最多3个、120最多2个；库存3→再合2、库存2→再合3；周树脂限1份",
         "rules": [
           "genshinRoutine.routine"
         ],

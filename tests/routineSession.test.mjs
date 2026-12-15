@@ -56,3 +56,8 @@ test('final balance shares the existing login and can also be the only resumed s
  await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,['craft','expedition','daily_claim','balance'])
  const g=fake(),resumed=createRoutineSession(g);await resumed.request(req('balance','e'));await resumed.close();assert.deepEqual(g.calls,['routine']);assert.deepEqual(g.steps,['balance'])
 })
+test('seven fresh steps share one transport, including independent realm receipts',async()=>{
+ const f=fake(),s=createRoutineSession(f),modes=['craft','expedition','daily_claim','realm_coin','realm_fetter','realm_resin','balance']
+ for(const [i,mode]of modes.entries())assert.equal((await s.request(req(mode,String(i+1)))).completed,true)
+ await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,modes)
+})

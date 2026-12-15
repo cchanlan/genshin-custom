@@ -111,7 +111,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
   // Match the API's per-owner/per-mode 60-second guard without returning a
   // misleading not_sent result for an operation already accepted into queue.
   if (/^https:\/\//i.test(String(apiUrl))) await reserveApiRateSlot(mode, owner)
-  if (typeof beforeConnect === 'function' && !['craft_status','expedition_status','daily_status','daily_claim_status'].includes(mode)) {
+  if (typeof beforeConnect === 'function' && !['craft_status','expedition_status','daily_status','daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status'].includes(mode)) {
     let allowed = false
     try { allowed = await beforeConnect() !== false } catch {}
     if (!allowed) {
@@ -175,7 +175,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
     },10000)
     liveness.unref?.()
     ws.on('ping',()=>{lastInbound=Date.now()});ws.on('pong',()=>{lastInbound=Date.now()})
-    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
+    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
 
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
