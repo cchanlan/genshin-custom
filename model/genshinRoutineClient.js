@@ -26,7 +26,7 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.realmVersion===1 && r.fetterClaim===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true } catch { return false }
 }
 export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation=''}={}) {
@@ -37,13 +37,20 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
   let record,session
   try {
    record=await store.load(id)
+   const previousConnectionAt=record?.connectionStartedAt||record?.startedAt||0
    const owns=r=>r&&String(r.uid)===String(identity.uid)&&String(r.owner)===String(identity.owner)
    if(invocation&&store.loadInvocation){
     const previous=await store.loadInvocation(id,invocation)
     if(previous&&(!owns(previous)||!Array.isArray(previous.invocations)||!previous.invocations.includes(invocation)))throw Error('invalid invocation record')
-    if(previous&&(previous.runId!==record?.runId||!keys.some(k=>previous.steps?.[k]?.state==='pending')))return {...previous,replayed:true}
+    if(previous&&(!recoveryOnly||previous.runId!==record?.runId||!keys.some(k=>previous.steps?.[k]?.state==='pending')))return {...previous,replayed:true}
    }
    if(record && (String(record.uid)!==String(identity.uid) || String(record.owner)!==String(identity.owner) || !/^\d{4}-\d{2}-\d{2}$/.test(record.day) || !record.steps)) throw Error('invalid routine record')
+   // A distinct trigger always starts from current game state. Preserve the old
+   // journal without converting unknown outcomes into success or failure.
+   if(record&&!recoveryOnly){
+    if(record.invocations?.includes(invocation))return {...record,replayed:true}
+    await store.archive(id,record);record=null
+   }
    if(record && keys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
    if(record?.status==='completed'&&!dailyKeys.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
    // A balance read has no resource mutation; an interrupted read can be retried.
@@ -67,13 +74,13 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(!await supports(identity)) return stopped('游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
    if(!unresolved && await canContinue()===false) return stopped('账号或自动设置已变更，本次未开始新步骤。')
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
-   const freshRecord=()=>({version:2,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt:record?.connectionStartedAt||record?.startedAt||0,invocations:invocation?[invocation]:[]})
+   const freshRecord=()=>({version:2,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,invocations:invocation?[invocation]:[]})
    if(record&&isNewInvocation&&!unresolved){await store.archive(id,record);record=freshRecord()}
    if(!record)record=freshRecord()
    record.message=''
    session=sessionFactory()
-   // Resolve every uncertain request before creating any new operation, even
-   // when an earlier step safely failed and later steps were allowed to run.
+   // Only explicit read-only recovery inspects old pending requests. Fresh
+   // triggers have already archived their predecessor and start with no steps.
    const pendingKeys=keys.filter(name=>record.steps[name]?.state==='pending')
    const executionOrder=[...pendingKeys,...(isNewInvocation&&unresolved?['__fresh__']:[]),...keys]
    for(const name of executionOrder) {
@@ -101,7 +108,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     }
     let response
     try {
-     response=await actions[name]({...identity,count:3,claimOnly:true,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,sessionTransport:options=>session.request(options),canContinue,
+     response=await actions[name]({...identity,count:3,claimOnly:true,freshCycle:!recovering&&!recoveryOnly,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,sessionTransport:options=>session.request(options),canContinue,
       onStart:async()=>true,onCheck:async()=>true,
       beforeDispatch:async()=>{
        // A confirmed continuation stays inside the existing login and is not
@@ -111,13 +118,14 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
        if(record.day!==gameDay(clock()) || untilReset(clock())<=4*60000 || await canContinue()===false) return false
        step.sentAt=clock();record.updatedAt=clock();if(!record.connectionStartedAt)record.connectionStartedAt=clock();await store.save(id,record);return true
       }})
-    } catch {response={status:'unknown',message:'请求结果暂未确认，再次发送 #原神一条龙 只核查原请求。'}}
+    } catch {response={status:'unknown',message:'请求结果暂未确认，本轮已停止；新的独立指令会从当前游戏状态重新开始。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
     const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','craftPlanVersion','reason','resinBefore','uid','balances','primary_store_snapshot_seen','mode','purchased','mutationRequests','week','walletAfter','proof','retcode','resourcesBefore','recipeUnlocked'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
     if(name==='balance' && (!stepComplete(name,result) || String(result.uid)!==String(identity.uid))) {
      result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'
     }
+    if(!recovering&&!recoveryOnly&&['unknown','partial'].includes(result.status))result.message=(name==='expedition'&&result.claimed>0?'本轮已领取 '+result.claimed+' 处，已确认重派 '+(result.redispatched||0)+' 人；其余结果未确认。':'本轮此步骤结果暂未确认。')+'本轮已停止；新的独立指令会从当前游戏状态重新检查，不等待旧请求。'
     const wrongDay=(name==='daily'||name==='craft'&&result.status==='routine_ready')&&result.completed&&result.day!==record.day
     if(wrongDay){result.completed=false;result.status='unknown';result.message='返回的委托日期与本次任务不一致，已停止并保留待核查记录。'}
     const done=stepComplete(name,result)
@@ -139,7 +147,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
   } catch {
    globalThis.logger?.warn?.('[原神一条龙] 记录或操作未完成，已停止后续步骤')
    // A failed journal write must never authorize a second craft.
-   return record ? {...record,status:'pending',message:'执行记录尚未完整确认，已停止后续步骤；再次发指令会先核查原请求。'} : {status:'not_sent',message:'一条龙记录读取失败，请联系管理员检查；本次未消耗资源。'}
+   return record ? {...record,status:'pending',message:'执行记录尚未完整确认，已停止后续步骤；新的独立指令会重新检查当前状态。'} : {status:'not_sent',message:'一条龙记录读取失败，请联系管理员检查；本次未消耗资源。'}
   } finally { await session?.close() }
   })
  }

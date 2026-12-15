@@ -57,3 +57,16 @@ test('recovery with missing credentials preserves uncertainty',()=>harness(async
 test('failed recovery notification cannot declare the original request unsent',()=>harness(async({run,calls})=>{
  const r=await run({...args,checkOnly:true,onCheck:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
 }))
+
+test('fresh routine bypasses only its old pending journal, while preserving the original evidence',()=>harness(async({run,calls,queue})=>{
+ const token=Symbol('routine'),identity='gs:'+args.owner+':'+args.uid
+ const oldId='a'.repeat(64),dir=path.resolve('data/genshin-daily-claims',crypto.createHash('sha256').update(args.owner+':'+args.uid).digest('hex'))
+ await fs.mkdir(dir,{recursive:true});const old={requestId:oldId,count:3,at:new Date().toISOString()}
+ await fs.writeFile(path.join(dir,'pending.json'),JSON.stringify(old))
+ await queue.run({identity,kind:'routine',token},()=>run({...args,actionToken:token,freshCycle:true,eventKey:'fresh',onStart:()=>false}))
+ assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,oldId+'.superseded-pending.json'),'utf8')),old)
+ await assert.rejects(fs.access(path.join(dir,'pending.json')))
+ assert.equal(calls.length,0)
+ await queue.run({identity,kind:'routine',token},()=>run({...args,actionToken:token,freshCycle:true,eventKey:'fresh'}))
+ assert.equal(calls[0].mode,'daily_claim');assert.equal(calls[0].freshCycle,true);assert.notEqual(calls[0].requestId,oldId)
+}))

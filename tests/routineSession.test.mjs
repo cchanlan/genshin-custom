@@ -61,3 +61,14 @@ test('seven fresh steps share one transport, including independent realm receipt
  for(const [i,mode]of modes.entries())assert.equal((await s.request(req(mode,String(i+1)))).completed,true)
  await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,modes)
 })
+
+test('fresh-cycle policy reaches every routine step but not old status reads',async()=>{
+ const descriptors=[],s=createRoutineSession({transport:async o=>{
+  if(o.mode.endsWith('_status'))return {status:'unknown',completed:false}
+  let step=o.routineStep
+  while(step){descriptors.push(step);step=await o.onRoutineStep({step,result:{completed:true}})}
+  return {completed:true}
+ }})
+ await s.request({...req('craft','a'),freshCycle:true});await s.request({...req('expedition','b'),freshCycle:true});await s.close()
+ assert.ok(descriptors.every(step=>step.freshCycle===true))
+})

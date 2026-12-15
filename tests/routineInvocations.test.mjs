@@ -45,19 +45,19 @@ test('dedupe survives more than eight triggers and game-day changes',async()=>{
  for(let i=0;i<10;i++)await f.run(id,{invocation:'new-'+i})
  f.advance(86400000);const before=f.calls.length,result=await f.run(id,{invocation:'original'});assert.equal(result.runId,first.runId);assert.equal(f.calls.length,before)
 })
-test('unknown craft blocks all new operations, no fresh request id is allocated',async()=>{
+test('unknown craft stops this cycle but a new trigger starts a fresh request',async()=>{
  const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['craft',true]]);assert.equal(a.steps.craft.eventKey,b.steps.craft.eventKey)
+ assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['craft',false]]);assert.notEqual(a.steps.craft.eventKey,b.steps.craft.eventKey)
 })
-test('confirmed previous craft is reconciled first, then a new command executes a full new cycle',async()=>{
+test('a new command executes a full new cycle without first querying the old craft',async()=>{
  let first=true;const f=fixture({action:async(name,args)=>{if(first&&name==='craft'&&!args.checkOnly){first=false;return {status:'unknown',completed:false}}}})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['craft',true],...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
+ assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
 })
-test('partial expeditions block the next fresh craft and only reconcile the original expedition',async()=>{
+test('partial expeditions do not block a new cycle from checking current state',async()=>{
  const f=fixture({action:async name=>name==='expedition'?{status:'partial',completed:false,claimed:1,redispatched:0}:null})
- await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['expedition',false],['expedition',true]])
+ await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['expedition',false],['craft',false],['expedition',false]])
 })
 test('recovery-only never opens a fresh cycle after reconciliation',async()=>{
  let unknown=true;const f=fixture({action:async name=>{if(name==='craft'&&unknown)return {status:'unknown',completed:false}}})
@@ -81,4 +81,12 @@ test('persistent invocation reports and per-run history survive process recreati
   const saved=JSON.stringify(await fs.readFile(path.join(dir,'accounts',(await import('../model/genshinRoutineStore.js')).digest('7:100000001')+'.json'),'utf8'));assert.ok(!saved.includes('PRIVATE'))
   const history=await fs.readdir(path.join(dir,'history',(await import('../model/genshinRoutineStore.js')).digest('7:100000001')));assert.equal(history.length,1)
  }finally{await fs.rm(dir,{recursive:true})}
+})
+
+test('duplicate pending message replays its report, while every new trigger opts into freshCycle',async()=>{
+ const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
+ const a=await f.run(id,{invocation:'a'}),again=await f.run(id,{invocation:'a'})
+ assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,1)
+ await f.run(id,{invocation:'b'});assert.equal(f.calls.length,2);assert.equal(f.archives.length,1)
+ assert.equal(f.archives[0].steps.craft.state,'pending')
 })

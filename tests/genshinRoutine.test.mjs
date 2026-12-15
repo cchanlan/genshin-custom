@@ -42,9 +42,12 @@ test('failed start message never spends resources',async()=>{const f=fixture();a
 test('rejected craft without live continuation stops, next manual run may retry',async()=>{
  const f=fixture({results:{craft:{status:'server_rejected',completed:false,message:'树脂不足'}}});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'failed');f.now+=1000;await f.run(identity);assert.equal(f.calls.length,2);assert.ok(f.waits.some(x=>x>=64000));assert.notEqual(f.calls[0].options.eventKey,f.calls[1].options.eventKey)
 })
-test('unknown craft remains status only after reload and next day',async()=>{
- const f=fixture({results:{craft:{status:'unknown',completed:false,message:'待核查'}}});await f.run(identity);const g=fixture({record:f.record,now:start+86400000,results:{craft:{status:'unknown',completed:false}}});await g.run(identity);assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(g.record.day,'2026-12-04')
+test('unknown old craft is archived and next-day trigger checks the current snapshot',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
+ const g=fixture({record:f.record,now:start+86400000});const r=await g.run(identity)
+ assert.equal(r.status,'completed');assert.equal(g.calls.length,7);assert.ok(g.calls.every(c=>!c.options.checkOnly&&c.options.freshCycle));assert.equal(r.day,'2026-12-05')
 })
+
 test('recovered successful craft never starts another consuming action in recovery invocation',async()=>{
  const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity);const g=fixture({record:f.record});await g.run(identity,{recoveryOnly:true});assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(g.record.steps.craft.state,'done');await g.run(identity);assert.deepEqual(g.calls.map(x=>x.name),['craft','craft','expedition','daily','realmCoin','realmFetter','realmResin','balance'])
 })
@@ -57,7 +60,7 @@ test('empty expeditions and already claimed daily are valid',async()=>{const f=f
 test('near reset refuses starting and day change stops next steps',async()=>{const f=fixture({now:Date.parse('2026-12-05T03:50:00+08:00')});await f.run(identity);assert.equal(f.calls.length,0);const g=fixture({hook:async name=>{if(name==='craft')g.now+=86400000}});await g.run(identity);assert.equal(g.calls.length,1)})
 test('disable during step stops subsequent dispatch',async()=>{let active=true;const f=fixture({hook:async name=>{if(name==='craft')active=false}});await f.run(identity,{canContinue:async()=>active});assert.equal(f.calls.length,1)})
 test('journal write failure before send prevents mutation',async()=>{const f=fixture({failSave:1});await f.run(identity);assert.equal(f.calls.length,0);assert.equal(f.queue.state.active.size,0)})
-test('confirmed completion with journal failure reloads pending step',async()=>{const f=fixture({failSave:3});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'pending');const g=fixture({record:f.record});await g.run(identity);assert.equal(g.calls[0].options.checkOnly,true)})
+test('a new trigger after a journal failure still starts a fresh current-state cycle',async()=>{const f=fixture({failSave:3});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'pending');const g=fixture({record:f.record});await g.run(identity);assert.equal(g.calls[0].options.checkOnly,false);assert.equal(g.calls[0].options.freshCycle,true)})
 test('report uses confirmed quantities and never invents primogems',async()=>{const f=fixture();const r=await f.run(identity);const view=routineReport(r);assert.equal(view.condensed,'3');assert.equal(view.rows.length,7);assert.ok(!JSON.stringify(view).includes('60原石'));const incomplete=routineReport({...r,steps:{craft:{state:'pending',message:'未确认'}}});assert.equal(incomplete.condensed,'—')})
 function schedulerFixture(){const f=fixture();let runs=[],sent=[],ident={...identity};const target={selfId:'9',senderId:'42',groupId:'123'};const shared={queue:Promise.resolve(),running:false};const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared,resolveIdentity:async()=>ident,run:async(i,o)=>{runs.push(o);return {status:'completed',message:'ok'}},sendReport:async(s,r)=>{sent.push(r);return true}});return {f,s,target,runs,sent,setIdentity:i=>ident=i}}
 test('enable persists next time, tick once per slot, disable',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');assert.equal(x.f.subscriptions[0].nextAt,start+60000);await x.s.tick();assert.equal(x.runs.length,0);x.f.now+=60000;await x.s.tick();await x.s.tick();assert.equal(x.runs.length,1);assert.equal(x.sent.length,1);await x.s.disable(x.target);x.f.now+=86400000;await x.s.tick();assert.equal(x.runs.length,1)})
@@ -107,23 +110,24 @@ test('disabled schedule can still reconcile pending work without dispatching mor
  const g=fixture({record:f.record});const r=await g.run(identity,{recoveryOnly:true,canContinue:async()=>false})
  assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,true);assert.equal(r.steps.craft.state,'done');assert.equal(r.steps.expedition,undefined)
 })
-test('missing credentials preserve the pending operation in the response',async()=>{
+test('fresh trigger with missing credentials cannot operate and leaves the old journal intact',async()=>{
  const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
  const g=fixture({record:f.record,credentials:'凭据缺失'});const r=await g.run(identity)
- assert.equal(r.status,'pending');assert.equal(r.steps.craft.state,'pending');assert.equal(g.calls.length,0)
+ assert.equal(r.status,'not_sent');assert.equal(r.message,'凭据缺失');assert.equal(g.record.steps.craft.state,'pending');assert.equal(g.calls.length,0)
 })
+
 test('daily completion from a different game day cannot finish routine',async()=>{
  const f=fixture({results:{daily:{...ok.daily,day:'2026-12-03'}}});const r=await f.run(identity)
  assert.equal(r.status,'pending');assert.equal(r.steps.daily.state,'pending');assert.match(r.steps.daily.message,/日期/)
 })
-test('damaged completed journal is not returned as successful',async()=>{
+test('fresh trigger does not trust an old completed flag without evidence',async()=>{
  const f=fixture({record:{uid:identity.uid,owner:identity.owner,day:'2026-12-04',status:'completed',steps:{}}});const r=await f.run(identity)
- assert.equal(r.status,'pending');assert.equal(f.calls.length,0)
+ assert.equal(r.status,'completed');assert.equal(f.calls.length,7);assert.ok(f.calls.every(c=>!c.options.checkOnly))
 })
 
-test('done step lacking successful evidence never authorizes next mutation',async()=>{
+test('old unproven done steps never substitute for fresh live checks',async()=>{
  const f=fixture({record:{uid:identity.uid,owner:identity.owner,day:'2026-12-04',status:'stopped',steps:{craft:{state:'done',result:{status:'unknown',completed:false}}}}});const r=await f.run(identity)
- assert.equal(r.status,'pending');assert.equal(f.calls.length,0)
+ assert.equal(r.status,'completed');assert.equal(f.calls.length,7);assert.equal(f.calls[0].name,'craft');assert.equal(f.calls[0].options.freshCycle,true)
 })
 
 const progressResult=(crafted=0,reason='points_ready')=>({completed:true,status:'routine_ready',count:3,crafted,reason,priorCount:0,stock:0,day:'2026-12-04'})
@@ -140,53 +144,51 @@ test('safe lack of materials does not block later independent steps on a healthy
 test('unknown craft still blocks later actions even with a healthy transport',async()=>{
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft'])
 })
-test('manual rerun reconciles confirmed craft then continues remaining steps in the same invocation',async()=>{
- const first=fixture({results:{craft:{status:'unknown',completed:false}}});await first.run(identity);const f=fixture({record:first.record});const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['craft',true],['craft',false],['expedition',false],['daily',false],['realmCoin',false],['realmFetter',false],['realmResin',false],['balance',false]])
+test('manual rerun starts at craft instead of resuming any old step',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
+ const g=fixture({record:f.record});const r=await g.run(identity)
+ assert.equal(r.status,'completed');assert.deepEqual(g.calls.map(c=>c.name),Object.keys(ok));assert.ok(g.calls.every(c=>!c.options.checkOnly));assert.notEqual(r.runId,f.record.runId)
 })
-test('safe recovery failure retries with a new id once, unknown retry cannot loop',async()=>{
- const first=fixture({results:{craft:{status:'unknown',completed:false}}});await first.run(identity);let n=0
- const f=fixture({record:first.record,results:{craft:{status:'not_sent',completed:false}},hook:async(name,opts)=>{if(name==='craft'&&++n===2)throw Error('connection lost')}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.equal(f.calls.length,2);assert.equal(f.calls[0].options.checkOnly,true);assert.equal(f.calls[1].options.checkOnly,false);assert.notEqual(f.calls[0].options.eventKey,f.calls[1].options.eventKey)
+
+test('unknown in the new cycle stops it without retrying a fresh operation in a loop',async()=>{
+ const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
+ const g=fixture({record:f.record,results:{craft:{status:'unknown',completed:false}}});const r=await g.run(identity)
+ assert.equal(g.calls.length,1);assert.equal(g.calls[0].options.checkOnly,false);assert.notEqual(r.steps.craft.eventKey,f.record.steps.craft.eventKey);assert.equal(r.status,'pending')
 })
+
 test('adaptive craft from a different day cannot complete the task',async()=>{
  const f=fixture({results:{craft:{...progressResult(),day:'2026-12-03'}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.equal(f.calls.length,1)
 })
 
 const failedThenPending=()=>({version:1,uid:identity.uid,owner:identity.owner,day:'2026-12-04',runId:'offline-audit',status:'pending',steps:{craft:{state:'failed',attempt:1,eventKey:'old-craft',result:{status:'not_sent',completed:false}},expedition:{state:'pending',attempt:1,eventKey:'old-expedition',userId:identity.userId,result:{status:'unknown',completed:false}}}})
-test('pending later step must be reconciled before retrying an earlier safe failure',async()=>{
- const f=fixture({record:failedThenPending(),sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})});const r=await f.run(identity)
- assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true],['craft',false],['expedition',false],['daily',false],['realmCoin',false],['realmFetter',false],['realmResin',false],['balance',false]])
- assert.equal(r.status,'completed')
+test('a pending old later step does not precede the current-state craft check',async()=>{
+ const f=fixture({record:failedThenPending()});const r=await f.run(identity)
+ assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(c=>c.name),Object.keys(ok));assert.ok(f.calls.every(c=>!c.options.checkOnly))
 })
-test('unknown later step prevents any fresh craft even when earlier craft safely failed',async()=>{
- const f=fixture({record:failedThenPending(),results:{expedition:{status:'unknown',completed:false}},sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})});const r=await f.run(identity)
- assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true]])
- assert.equal(r.steps.craft.state,'failed');assert.equal(r.status,'pending')
+
+test('a newly unknown later step stops this cycle after its own fresh craft',async()=>{
+ const f=fixture({record:failedThenPending(),results:{expedition:{status:'unknown',completed:false}}});const r=await f.run(identity)
+ assert.deepEqual(f.calls.map(c=>[c.name,c.options.checkOnly]),[['craft',false],['expedition',false]]);assert.equal(r.status,'pending')
 })
+
 test('recovery-only still checks pending later step behind a failed earlier step',async()=>{
  const f=fixture({record:failedThenPending()});const r=await f.run(identity,{recoveryOnly:true})
  assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true]])
  assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.craft.state,'failed')
 })
-test('new command resolves cross-day uncertainty then runs current day checks',async()=>{
+test('new command starts current-day checks without resolving old-day uncertainty',async()=>{
  const f=fixture({record:failedThenPending(),now:start+86400000});const r=await f.run(identity)
- assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['expedition',true],...['craft','expedition','daily','realmCoin','realmFetter','realmResin','balance'].map(k=>[k,false])])
- assert.equal(r.steps.craft.state,'done');assert.equal(r.steps.expedition.state,'done');assert.equal(r.day,'2026-12-05')
+ assert.equal(r.status,'completed');assert.equal(r.day,'2026-12-05');assert.deepEqual(f.calls.map(c=>c.name),Object.keys(ok));assert.ok(f.calls.every(c=>!c.options.checkOnly))
 })
 
-test('all 64 saved step combinations reconcile uncertainty before any new operation',async()=>{
+test('all 64 saved step combinations start seven fresh checks on a new trigger',async()=>{
  const names=['craft','expedition','daily'],states=['absent','done','failed','pending']
- for(const craft of states)for(const expedition of states)for(const daily of states){
-  const chosen={craft,expedition,daily},steps={}
-  for(const name of names){const state=chosen[name];if(state!=='absent')steps[name]={state,attempt:1,eventKey:'matrix-'+name,userId:identity.userId,result:state==='done'?clone(ok[name]):{status:state==='failed'?'not_sent':'unknown',completed:false}}}
-  const record={version:1,uid:identity.uid,owner:identity.owner,day:'2026-12-04',runId:'matrix',status:'stopped',steps}
-  const f=fixture({record,sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})}),r=await f.run(identity)
-  const pending=names.filter(name=>chosen[name]==='pending'),fresh=names.filter(name=>['failed','absent'].includes(chosen[name]))
-  assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[...pending.map(n=>[n,true]),...names.map(n=>[n,false]),['realmCoin',false],['realmFetter',false],['realmResin',false],['balance',false]],JSON.stringify(chosen));assert.equal(r.status,'completed')
-  if(pending.length){
-   const g=fixture({record,results:{[pending[0]]:{status:'unknown',completed:false}},sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})})
-   const stopped=await g.run(identity);assert.deepEqual(g.calls.map(x=>[x.name,x.options.checkOnly]),[[pending[0],true]],JSON.stringify(chosen));assert.equal(stopped.status,'pending')
-   const h=fixture({record}),recovered=await h.run(identity,{recoveryOnly:true});assert.ok(h.calls.length>0);assert.ok(h.calls.every(x=>x.options.checkOnly));assert.notEqual(recovered.status,'running')
-  }
+ for(const a of states)for(const b of states)for(const c of states){
+  const chosen={craft:a,expedition:b,daily:c},steps={}
+  for(const name of names){const state=chosen[name];if(state!=='absent')steps[name]={state,attempt:1,eventKey:'old-'+name,userId:identity.userId,result:state==='done'?clone(ok[name]):{status:state==='failed'?'not_sent':'unknown',completed:false}}}
+  const record={uid:identity.uid,owner:identity.owner,day:'2026-12-04',runId:'old',status:'pending',steps}
+  const f=fixture({record}),r=await f.run(identity,{invocation:'new'})
+  assert.equal(r.status,'completed',JSON.stringify(chosen));assert.deepEqual(f.calls.map(c=>[c.name,c.options.checkOnly]),Object.keys(ok).map(n=>[n,false]));assert.ok(f.calls.every(c=>c.options.freshCycle))
  }
 })
 
@@ -262,12 +264,9 @@ for(const [stock,crafted] of [[3,0],[2,1]])test(`legacy stock cap at ${stock}: o
  assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','realmCoin','realmFetter','realmResin','balance','craft','expedition','daily','realmCoin','realmFetter','realmResin','balance'])
 })
 
-test('an unconfirmed commission is checked before a skipped batch can be reconsidered',async()=>{
- const first=fixture({results:{craft:{...progressResult(0,'stock_ready'),stock:3},daily:{status:'unknown',completed:false}}})
- const record=await first.run(identity,{invocation:'old'})
- const f=fixture({record,results:{daily:{status:'unknown',completed:false}}})
- assert.equal((await f.run(identity,{invocation:'new'})).status,'pending')
- assert.deepEqual(f.calls.map(x=>[x.name,x.options.checkOnly]),[['daily',true]])
+test('unconfirmed old commission does not block a new live craft and dispatch check',async()=>{
+ const first=fixture({results:{daily:{status:'unknown',completed:false}}});const record=await first.run(identity,{invocation:'old'})
+ const f=fixture({record});assert.equal((await f.run(identity,{invocation:'new'})).status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.options.checkOnly]),Object.keys(ok).map(n=>[n,false]))
 })
 
 test('new trigger repeats all seven steps but duplicate delivery never does',async()=>{
@@ -278,9 +277,8 @@ test('new trigger repeats all seven steps but duplicate delivery never does',asy
  for(const k of ['realmCoin','realmFetter','realmResin'])assert.notEqual(f.record.steps[k].eventKey,old[k].eventKey)
  await f.run(identity,{invocation:'second'});assert.equal(f.calls.length,14)
 })
-test('unknown coin outcome stops before fetter purchase and balance and only recovers old request',async()=>{
+test('unknown coin stops this round, not the next independent seven-step round',async()=>{
  const f=fixture({results:{realmCoin:{mode:'realm_coin',uid:identity.uid,status:'unknown',completed:false,claimed:0,purchased:0,mutationRequests:1}}})
- await f.run(identity,{invocation:'one'});assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','realmCoin'])
- const g=fixture({record:f.record,results:{realmCoin:{mode:'realm_coin',uid:identity.uid,status:'unknown',completed:false,claimed:0,purchased:0,mutationRequests:1}}})
- await g.run(identity,{invocation:'two'});assert.deepEqual(g.calls.map(x=>[x.name,x.options.checkOnly]),[['realmCoin',true]])
+ await f.run(identity,{invocation:'one'});assert.deepEqual(f.calls.map(c=>c.name),['craft','expedition','daily','realmCoin'])
+ const g=fixture({record:f.record});assert.equal((await g.run(identity,{invocation:'two'})).status,'completed');assert.deepEqual(g.calls.map(c=>[c.name,c.options.checkOnly]),Object.keys(ok).map(n=>[n,false]))
 })

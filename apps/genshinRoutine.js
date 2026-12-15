@@ -17,7 +17,7 @@ export class genshinRoutine extends plugin {
    sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}
  }
- warning(recovering){return recovering?'正在核查上次一条龙的未确认请求；核实前不重复操作。新的独立指令会在核实后重新检查本轮全部步骤。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
+ warning(recovering){return recovering?'正在核查上次一条龙的未确认请求；核实前不重复操作。新的独立指令不等待本次核查，会重新检查当前状态。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
  async identity(e){try{return routineIdentity(await NoteUser.create(e),e)}catch{return {message:'账号读取失败，请稍后重试。'}}}
  async sendTo(sub,message){
   const bot=Bot[sub.selfId] || (String(Bot.uin||Bot.self_id||'')===String(sub.selfId)?Bot:null)

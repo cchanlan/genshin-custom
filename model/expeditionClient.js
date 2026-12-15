@@ -18,7 +18,7 @@ async function save(file, value) {
   try { await h.writeFile(JSON.stringify(value)); await h.sync() } finally { await h.close() }
   await fs.rename(tmp, file)
 }
-export async function runExpedition({ uid, owner, ck, device, userId, loginUserId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
+export async function runExpedition({ uid, owner, ck, device, userId, loginUserId, eventKey = '', onStart, onCheck, actionToken, checkOnly = false, freshCycle = false, beforeDispatch, onQueued, canContinue, sessionTransport = runBalanceSession }) {
   let reconciling = checkOnly
   // Local preflight failures say nothing about an older operation's outcome.
   const failure = message => ({ completed: false, status: reconciling ? 'unknown' : 'not_sent', message })
@@ -56,9 +56,15 @@ export async function runExpedition({ uid, owner, ck, device, userId, loginUserI
       if (await canContinue?.() === false) return failure('排队期间账号绑定或登录状态已变更，本次未开始操作，请重新发送指令。')
       try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'gs', ck }) } catch { entry = null }
       if (!entry?.stoken || !entry.mid || String(entry.stuid) !== owner) return failure('排队期间登录凭据已变更或失效，本次未开始操作；请重新登录后再试。')
-      const pending = await read(pendingFile)
-      reconciling ||= !!pending
+      let pending = await read(pendingFile)
       const newId = eventKey ? hash(userId + ':' + identity + ':' + eventKey) : crypto.randomBytes(32).toString('hex')
+      if(freshCycle && !checkOnly && actionToken && isGameOperationOwner('gs:'+identity,actionToken) && pending && pending.requestId!==newId){
+        if(!/^[a-f0-9]{64}$/.test(pending.requestId)) return uncertain()
+        // Keep the original request as evidence, but don't use it for this cycle.
+        await fs.rename(pendingFile,path.join(accountDir,pending.requestId+'.superseded-pending.json'))
+        pending=null
+      }
+      reconciling ||= !!pending
       const requestId = pending?.requestId || newId
       if (!/^[a-f0-9]{64}$/.test(requestId)) return uncertain()
       const recordFile = path.join(accountDir, requestId + '.json')
@@ -70,7 +76,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, loginUserI
       if (!checking && await beforeDispatch?.() === false) return failure('本次操作已停止，未发起新的游戏请求。')
       if (!pending) await save(pendingFile, { requestId, at: new Date().toISOString() })
       dispatched = true
-      let result = await session({ apiUrl, uid, owner, device, credentials: { ck, entry }, mode: checking ? 'expedition_status' : 'expedition', requestId })
+      let result = await session({ apiUrl, uid, owner, device, credentials: { ck, entry }, freshCycle, mode: checking ? 'expedition_status' : 'expedition', requestId })
       // Recover only the persisted original operation; never repeat claim or dispatch.
       if (!checking && (!validExpeditionResult(result, uid, requestId) || result.status === 'unknown')) {
         for (const waitMs of [300, 800, 1500]) {
