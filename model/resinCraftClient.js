@@ -25,7 +25,9 @@ export async function craftResin({ uid, owner, ck, device, userId, loginUserId, 
   uid = String(uid); owner = String(owner); userId = String(userId ?? '')
   if (!Number.isInteger(count) || count < 1 || count > 5) return failure('数量须为1～5的整数，例如 #合成体力+1。')
   if (!/^[1-3]\d{8}$/.test(uid)) return failure('合成体力目前仅支持原神国服官服。')
-  if (!/^\d{1,20}$/.test(owner) || !isLoginUserId(userId) || typeof ck !== 'string') return failure('请先绑定本人UID，并私聊机器人发送 #扫码登录。')
+  if (!isLoginUserId(userId)) return failure('当前聊天账号标识不受支持，请联系管理员更新原神插件；这不代表未绑定UID。')
+  if (!/^\d{1,20}$/.test(owner)) return failure('当前UID的米游社账号绑定异常，请私聊机器人发送 #扫码登录。')
+  if (typeof ck !== 'string' || !ck.trim()) return failure('未读取到当前UID的登录Cookie，请私聊机器人发送 #扫码登录。')
   const kv = Object.fromEntries(ck.split(';').filter(v => v.includes('=')).map(v => { const i=v.indexOf('='); return [v.slice(0,i).trim(),v.slice(i+1).trim()] }))
   if (!['ltuid','ltuid_v2','account_id','account_id_v2'].some(k => kv[k] === owner)) return failure('当前UID与CK账号不一致，请私聊机器人发送 #扫码登录。')
   let entry

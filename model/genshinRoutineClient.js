@@ -16,7 +16,8 @@ const dailyKeys=['craft','expedition','daily']
 const realmKeys=['realmCoin','realmFetter','realmResin']
 const keys=[...dailyKeys,...realmKeys,'balance']
 export async function checkRoutineCredentials(identity) {
- if(!/^[1-3]\d{8}$/.test(String(identity.uid)) || !isLoginUserId(identity.userId) || !/^\d{1,20}$/.test(String(identity.owner)) || !identity.ck) return '请先绑定本人原神UID，并私聊 #扫码登录。'
+ if(!isLoginUserId(identity.userId)) return '当前聊天账号标识不受支持，请联系管理员更新原神插件；这不代表未绑定UID。'
+ if(!/^[1-3]\d{8}$/.test(String(identity.uid)) || !/^\d{1,20}$/.test(String(identity.owner)) || !identity.ck) return '请先绑定本人原神UID，并私聊 #扫码登录。'
  let entry
  try { entry=await readGameCredentials({ ...identity, game: 'gs' }) } catch {}
  if(!entry?.stoken || !entry.mid || String(entry.stuid)!==String(identity.owner)) return '缺少当前UID的本人登录凭据，请私聊机器人发送 #扫码登录。'

@@ -51,3 +51,23 @@ test('recovery with missing credentials preserves uncertainty',()=>harness(async
 test('failed recovery notification cannot declare the original request unsent',()=>harness(async({run,calls})=>{
  const r=await run({...args,checkOnly:true,onCheck:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
 }))
+
+for (const prefix of ['测试官机.1', '测试官机(一)', '测试 官机+1']) {
+ const actor=prefix+(process.platform==='win32'?'\uf03a':':')+'OPENID123'
+ test('官机自定义前缀不误报未绑定：' + actor, () => harness(async ({run,calls}) => {
+  const entry={uid:args.uid,userId:actor,stuid:args.owner,stoken:'fake-ticket',mid:'fake-mid'}
+  await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/'+actor+'.yaml',YAML.stringify({[args.uid]:entry}))
+  let starts=0
+  await run({...args,userId:actor,onStart:()=>{starts++;return false}})
+  assert.equal(starts,1);assert.equal(calls.length,0)
+ }))
+}
+
+test('身份错误按原因提示而不是一律声称未绑定UID，不触发网络或开始通知',()=>harness(async({run,calls})=>{
+ let starts=0
+ for(const [change,pattern] of [[{userId:'bad/path'},/聊天账号标识不受支持/],[{owner:'unknown'},/账号绑定异常/],[{ck:null},/Cookie/],[{ck:''},/Cookie/]]) {
+  const r=await run({...args,...change,onStart:()=>starts++})
+  assert.equal(r.status,'not_sent');assert.match(r.message,pattern)
+ }
+ assert.equal(starts,0);assert.equal(calls.length,0)
+}))

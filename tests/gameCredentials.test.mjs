@@ -108,3 +108,42 @@ test('ctrlcvs v2 CK 双写 ltoken 前缀仅用于挑选本人当前扫码，缺 
   assert.equal((await read({ ck:'ltuid_v2=7;ltoken_v2=ltoken=fresh-ltoken;' })).stoken, entry.stoken)
   await legacy({ ...entry, mid:undefined }); assert.equal(await read({ ck:'ltmid_v2=test-mid;', game:'sr' }), null)
 }))
+
+test('官机自定义机器人前缀保留原名，禁止路径、控制字符与不合法OpenID', () => {
+  for (const prefix of ['官机.1', '官机(一)', '官机+1', '官 机', 'bot[1]', 'bot{1}', 'bot$1', 'bot^1']) {
+    assert.equal(isLoginUserId(prefix + ':OPENID_123-456', 'linux'), true)
+    assert.equal(isLoginUserId(prefix + '\uf03aOPENID_123-456', 'win32'), true)
+    assert.equal(isLoginUserId(prefix + ':OPENID_123-456', 'win32'), false)
+  }
+  for (const actor of ['', '.', '..', '../42', 'x/y:ID', 'x\\y:ID', 'x::ID', 'x:ID:ID', 'x:bad.id',
+    'x\n:ID', 'x\r:ID', 'x\0:ID', 'x\u007f:ID', 'x\u202e:ID', 'x\u2028:ID', 'x\ud800:ID',
+    '.:ID', '..:ID', ' bot:ID', 'bot :ID', 'bot.:ID', 'x*:ID', 'x?:ID', 'x|:ID', 'x<:ID',
+    'x>:ID', 'x":ID', 'x'.repeat(181), '官'.repeat(60)+':ID']) {
+    assert.equal(isLoginUserId(actor, 'linux'), false, JSON.stringify(actor))
+  }
+  for (const actor of ['con','PRN','aux','NUL','com1','LPT9']) assert.equal(isLoginUserId(actor,'win32'), false)
+  assert.equal(isLoginUserId('x'.repeat(177)+':ID','linux'), true)
+  assert.equal(isLoginUserId(42), true); assert.equal(isLoginUserId(1.5), false)
+  for (const actor of [null,undefined,{},42n]) assert.equal(isLoginUserId(actor),false)
+})
+
+test('官机特殊前缀精确匹配Lotus档名，正则元字符不会读相似账号档案', () => harness(async ({lotus,read}) => {
+  const sep=process.platform==='win32'?'\uf03a':':'
+  for(const prefix of ['官机.1', '官机(一)', '官机+1', 'bot[1]', 'bot$1', 'bot^1']) {
+    const actor=prefix+sep+'OPENID'
+    const own=profile();own.user.qq=actor
+    await lotus(own,'renamed-login',actor+'.yaml')
+    assert.equal((await read({userId:actor})).stoken,'v2_lotus-ticket')
+    assert.equal((await read({loginUserId:actor})).stuid,'7')
+    assert.equal(await read({userId:actor,owner:'8'}),null)
+    assert.equal(await read({userId:actor,uid:'199999999'}),null)
+    assert.equal(await read({userId:actor,ck:'ltuid=7;ltmid_v2=other-mid;'}),null)
+  }
+  const actor='exact.1'+sep+'OPENID', own=profile();own.user.qq=actor
+  await lotus(own,'renamed-login','exactX1'+sep+'OPENID.yaml')
+  assert.equal(await read({userId:actor}),null)
+  own.profile.id=2
+  await lotus(own,'renamed-login',actor+'-2.yaml')
+  assert.equal((await read({userId:actor})).stoken,'v2_lotus-ticket')
+  assert.equal(await read({userId:'exactX1'+sep+'OPENID'}),null)
+}))

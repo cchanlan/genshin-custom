@@ -16,8 +16,13 @@ const token = value => typeof value === 'string' && value.length <= 8192 && /^[^
 export function isLoginUserId(value, platform = process.platform) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) return false
   const key = String(value)
-  return key.length > 0 && Buffer.byteLength(key) <= 180 && /^[\p{L}\p{N}_-]+(?:[:\uf03a][A-Za-z0-9_-]+)?$/u.test(key) &&
-    !(platform === 'win32' && (key.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(key)))
+  if (!key || Buffer.byteLength(key) > 180 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>"/\\|?*]/u.test(key)) return false
+  if (platform === 'win32' && (key.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(key))) return false
+  // Bare accounts keep the established grammar. Only the adapter's bot prefix
+  // may contain filename-safe punctuation; keep the OpenID and namespace intact.
+  if (/^[\p{L}\p{N}_-]+$/u.test(key)) return true
+  const namespaced = /^([^:\uf03a]+)[:\uf03a]([A-Za-z0-9_-]+)$/u.exec(key)
+  return !!namespaced && !/^\.{1,2}$/.test(namespaced[1]) && namespaced[1].trim() === namespaced[1] && !namespaced[1].endsWith('.')
 }
 const currentLt = fields => text(fields.ltoken_v2 || fields.ltoken).replace(/^ltoken=/, '')
 
@@ -93,7 +98,8 @@ export async function readGameCredentials({ userId, loginUserId, uid, owner, gam
       if (pkg.name !== 'lotus-plugin') return
       const dir = path.join(root, 'data/users'), names = await fs.readdir(dir)
       for (const subject of subjects) {
-        const pattern = new RegExp(`^${subject}(?:-([1-9]\\d*))?\\.yaml$`)
+        const escaped = subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const pattern = new RegExp(`^${escaped}(?:-([1-9]\\d*))?\\.yaml$`)
         for (const file of names) {
           const match = pattern.exec(file)
           if (!match) continue
