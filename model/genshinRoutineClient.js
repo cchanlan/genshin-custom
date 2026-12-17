@@ -1,3 +1,4 @@
+import {runBattlePass} from './battlepassRoutineClient.js'
 import {runRealmCoin,runRealmFetter,runRealmResin} from './realmRoutineClient.js'
 import { refreshRoutineBalance } from './routineBalanceClient.js'
 import { createRoutineSession } from './routineSession.js'
@@ -12,7 +13,7 @@ import { gameDay, untilReset, stepComplete, stepText } from './genshinRoutine.js
 import { routineStore } from './genshinRoutineStore.js'
 import { runGameOperation } from './gameOperationQueue.js'
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const dailyKeys=['craft','expedition','daily']
+const dailyKeys=['craft','expedition','daily','battlepass']
 const realmKeys=['realmCoin','realmFetter','realmResin']
 const keys=[...dailyKeys,...realmKeys,'balance']
 export async function checkRoutineCredentials(identity) {
@@ -26,9 +27,9 @@ export async function checkRoutineCredentials(identity) {
 }
 async function capability(identity) {
  const {apiUrl}=getBalanceConfig()
- try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true } catch { return false }
+ try { const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info'}); return r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 } catch { return false }
 }
-export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
+export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,battlepass:runBattlePass,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation=''}={}) {
   if(!invocation&&!recoveryOnly)invocation='internal:'+crypto.randomBytes(16).toString('hex')
   const id=String(identity.owner)+':'+String(identity.uid)
@@ -52,7 +53,8 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     await store.archive(id,record);record=null
    }
    if(record && keys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
-   if(record?.status==='completed'&&!dailyKeys.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
+   const requiredDaily=record?.version>=3||record?.steps?.battlepass?dailyKeys:dailyKeys.filter(k=>k!=='battlepass')
+   if(record?.status==='completed'&&!requiredDaily.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
    // A balance read has no resource mutation; an interrupted read can be retried.
    if(record?.steps?.balance?.state==='pending')record.steps.balance.state='failed'
    const today=gameDay(clock())
@@ -74,7 +76,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(!await supports(identity)) return stopped('游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
    if(!unresolved && await canContinue()===false) return stopped('账号或自动设置已变更，本次未开始新步骤。')
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
-   const freshRecord=()=>({version:2,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,invocations:invocation?[invocation]:[]})
+   const freshRecord=()=>({version:3,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,invocations:invocation?[invocation]:[]})
    if(record&&isNewInvocation&&!unresolved){await store.archive(id,record);record=freshRecord()}
    if(!record)record=freshRecord()
    record.message=''
@@ -126,7 +128,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'
     }
     if(!recovering&&!recoveryOnly&&['unknown','partial'].includes(result.status))result.message=(name==='expedition'&&result.claimed>0?'本轮已领取 '+result.claimed+' 处，已确认重派 '+(result.redispatched||0)+' 人；其余结果未确认。':'本轮此步骤结果暂未确认。')+'本轮已停止；新的独立指令会从当前游戏状态重新检查，不等待旧请求。'
-    const wrongDay=(name==='daily'||name==='craft'&&result.status==='routine_ready')&&result.completed&&result.day!==record.day
+    const wrongDay=(name==='daily'||name==='battlepass'||name==='craft'&&result.status==='routine_ready')&&result.completed&&result.day!==record.day
     if(wrongDay){result.completed=false;result.status='unknown';result.message='返回的委托日期与本次任务不一致，已停止并保留待核查记录。'}
     const done=stepComplete(name,result)
     const safeFailure=['not_sent','blocked','server_rejected'].includes(result.status) && !result.completed && !result.claimed && !result.redispatched && !result.crafted && !result.stages && !result.bonus && !result.purchased

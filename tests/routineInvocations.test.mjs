@@ -7,7 +7,7 @@ import {createRoutineRunner} from '../model/genshinRoutineClient.js'
 import {routineStore} from '../model/genshinRoutineStore.js'
 import {gameDay} from '../model/genshinRoutine.js'
 const id={uid:'100000001',owner:'7',userId:'42',ck:'PRIVATE',device:'PRIVATE-DEVICE'}
-const order=['craft','expedition','daily','realmCoin','realmFetter','realmResin','balance']
+const order=['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance']
 function fixture(options={}){
  let current=options.record,now=Date.parse('2026-12-15T09:00:00+08:00'),waits=[]
  const calls=[],archives=[],invocations=new Map()
@@ -16,6 +16,7 @@ function fixture(options={}){
   if(name==='craft')return {uid:id.uid,count:3,crafted:2,priorCount:0,stock:3,craftPlanVersion:3,status:'routine_ready',completed:true,day:gameDay(now)}
   if(name==='expedition')return {uid:id.uid,claimed:2,redispatched:2,status:'completed',completed:true}
   if(name==='daily')return {uid:id.uid,status:'already_done',completed:true,crafted:0,stages:0,bonus:false,day:gameDay(now)}
+  if(name==='battlepass')return {uid:id.uid,mode:'battlepass',status:'empty',completed:true,claimed:0,mutationRequests:0,proof:'current_snapshot',day:gameDay(now)}
   if(name==='balance')return {uid:id.uid,status:'completed',completed:true,queried_at:new Date().toISOString(),primary_store_snapshot_seen:true,balances:{primogems:0,mora:1000,intertwined_fate:0,acquaint_fate:0}}
   return {uid:id.uid,mode:{realmCoin:'realm_coin',realmFetter:'realm_fetter',realmResin:'realm_resin'}[name],claimed:0,purchased:0,mutationRequests:0,completed:true,status:name==='realmResin'?'skipped':'empty',...(name==='realmResin'?{reason:'weekly_limit'}:{})}
  }
@@ -28,13 +29,13 @@ function fixture(options={}){
  const runner=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{now+=ms;waits.push(ms)},queue:async(_,fn)=>fn(),actions,checkCredentials:async()=>'',supports:async()=>true,sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})})
  return {run:runner,store,calls,archives,waits,get record(){return current},advance:ms=>now+=ms}
 }
-test('every independent invocation repeats all seven checks and creates fresh transaction keys',async()=>{
+test('every independent invocation repeats all eight checks and creates fresh transaction keys',async()=>{
  const f=fixture();const first=await f.run(id,{invocation:'manual-1'}),second=await f.run(id,{invocation:'manual-2'})
  assert.equal(second.status,'completed');assert.notEqual(first.runId,second.runId);assert.deepEqual(f.calls.map(c=>c.name),[...order,...order]);assert.equal(f.archives.length,1)
  for(const name of order)assert.notEqual(first.steps[name].eventKey,second.steps[name].eventKey)
 })
 test('anonymous internal runs are fresh rather than a daily replay',async()=>{
- const f=fixture();await f.run(id);await f.run(id);assert.equal(f.calls.length,14)
+ const f=fixture();await f.run(id);await f.run(id);assert.equal(f.calls.length,16)
 })
 test('duplicate current and older messages reuse their own report, never a new login',async()=>{
  const f=fixture(),a=await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const before=f.calls.length
