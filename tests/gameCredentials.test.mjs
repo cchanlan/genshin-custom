@@ -29,6 +29,14 @@ async function harness(fn) {
 test('upstream Xiaoyao format keeps game UID separate from passport owner', () => harness(async ({ legacy, read }) => {
   await legacy(); assert.deepEqual(await read(), { stuid: '7', stoken: entry.stoken, mid: entry.mid, ltoken: entry.ltoken })
 }))
+test('Xiaoyao game UID and passport owner stay separate while carrying exact-UID device data', () => harness(async ({ legacy, read }) => {
+  await legacy({ ...entry, region: 'prod_gf_cn', device_id: '11111111-2222-4333-8444-555555555555', device_fp: '38d81cb9911ed' })
+  const selected = await read({ game: 'sr', uid: args.uid })
+  assert.equal(selected.stuid, args.owner)
+  assert.equal(selected.device_id, '11111111-2222-4333-8444-555555555555')
+  assert.equal(selected.device_fp, '38d81cb9911ed')
+}))
+
 test('Lotus login works without Xiaoyao and regardless of install name or schedule enabled flag', () => harness(async ({ lotus, read }) => {
   await lotus(); assert.equal((await read()).stoken, 'v2_lotus-ticket')
 }))

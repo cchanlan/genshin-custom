@@ -7,7 +7,10 @@ const cookie = value => Object.fromEntries(String(value || '').split(';').map(pa
   const index = part.indexOf('=')
   return index < 1 ? [] : [part.slice(0, index).trim(), part.slice(index + 1).trim()]
 }).filter(part => part.length === 2))
-const ids = fields => ['stuid', 'uid', 'ltuid', 'ltuid_v2', 'account_id', 'account_id_v2'].map(key => text(fields?.[key])).filter(Boolean)
+const ids = fields => {
+  const explicit = ['stuid', 'ltuid', 'ltuid_v2', 'account_id', 'account_id_v2'].map(key => text(fields?.[key])).filter(Boolean)
+  return explicit.length ? explicit : [text(fields?.uid)].filter(Boolean)
+}
 const mids = fields => ['mid', 'ltmid_v2', 'account_mid_v2'].map(key => text(fields?.[key])).filter(Boolean)
 const token = value => typeof value === 'string' && value.length <= 8192 && /^[^;\s]+$/.test(value) ? value : ''
 
@@ -39,7 +42,9 @@ function normalize(account, owner, currentCookie, reject) {
   if (!stoken || !mid) return reject('当前角色的扫码记录不完整')
   if (currentMids.some(value => value !== mid)) return reject('扫码记录与当前绑定的账号标识不一致')
   const ltoken = token(account.ltoken || st.ltoken || ck.ltoken_v2 || ck.ltoken)
-  const entry = { stuid: owner, stoken, mid, ...(ltoken ? { ltoken } : {}) }
+  const deviceId = token(account.device_id || st.device_id || ck.device_id)
+  const deviceFp = token(account.device_fp || st.device_fp || ck.device_fp)
+  const entry = { stuid: owner, stoken, mid, ...(ltoken ? { ltoken } : {}), ...(deviceId ? { device_id: deviceId } : {}), ...(deviceFp ? { device_fp: deviceFp } : {}) }
   // Prefer the login that produced the currently bound cookie. This prevents an
   // old Xiaoyao login from shadowing a fresh Lotus profile for the same account.
   const boundLt = currentLt(currentCookie)
@@ -86,7 +91,7 @@ export async function readGameCredentials({ userId, loginUserId, uid, owner, gam
     if ((game === 'gs' && /^prod_/.test(region)) || (game === 'sr' && /^(?:cn|os)_/.test(region))) {
       reject('扫码记录属于另一款游戏'); continue
     }
-    add({ stuid: row.stuid, stoken: row.stoken, mid: row.mid, ltoken: row.ltoken }, saved.at, subject)
+    add({ stuid: row.stuid, stoken: row.stoken, mid: row.mid, ltoken: row.ltoken, device_id: row.device_id, device_fp: row.device_fp }, saved.at, subject)
   }
 
   let plugins = []

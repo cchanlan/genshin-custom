@@ -232,7 +232,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
           const spec = officialRequest(m, { ...credentials, owner: String(owner) }, counts)
           let r
           try { r = await directHttp(spec, abort.signal, httpAgent) } catch (error) {
-            globalThis.logger?.warn?.('[游戏连接] ' + JSON.stringify({ mode, stage: 'official_http', error: String(error?.message || '').slice(0, 100) }))
+            globalThis.logger?.warn?.('[游戏连接] ' + JSON.stringify({ mode, stage: 'official_http', error: String(error?.code || error?.name || 'request_failed').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) }))
             throw error
           }
           if (new URL(spec.url).hostname === 'passport-api.mihoyo.com') {
