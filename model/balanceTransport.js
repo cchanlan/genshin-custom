@@ -17,7 +17,7 @@ const MAX_BODY = 2 * 1024 * 1024
 const RATE_KEY = Symbol.for('genshin.balance.api.session-rate.v1')
 const API_RATE_WINDOW_MS = 61_000
 async function reserveApiRateSlot(mode, owner) {
-  if (!['balance', 'legends', 'starrail', 'craft', 'expedition', 'daily_claim', 'routine'].includes(mode)) return
+  if (!['balance', 'legends', 'starrail', 'starrail_redeem', 'craft', 'expedition', 'daily_claim', 'routine'].includes(mode)) return
   const state = globalThis[RATE_KEY] ||= { last: new Map(), tails: new Map() }
   const key = `${mode}:${owner}`
   pruneEntries(state.last, lastAt => !Number.isFinite(lastAt) || lastAt + API_RATE_WINDOW_MS <= Date.now())
@@ -39,6 +39,8 @@ async function reserveApiRateSlot(mode, owner) {
 const routes = new Map([
   ['cngfdispatch.yuanshen.com/query_cur_region', ['GET', 2]],
   ['api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie', ['GET', 1]],
+  ['api-takumi.mihoyo.com/account/binding/api/genAuthKeyByCookieToken', ['POST', 1]],
+  ['public-operation-hkrpg.mihoyo.com/common/apicdkey/api/exchangeCdkey', ['GET', 1]],
   ['prod-gf-cn-dp01.bhsr.com/query_gateway', ['GET', 1]],
   ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/panda/qrcode/fetch', ['POST', 1]],
   ['hkrpg-sdk.mihoyo.com/hkrpg_cn/combo/panda/qrcode/scan', ['POST', 1]],
@@ -94,7 +96,8 @@ function directHttp(spec, signal, agent) {
       response.on('data', b => { size += b.length; if (size > MAX_BODY) request.destroy(new Error('响应过大')); else chunks.push(b) })
       response.on('error', reject)
       response.on('end', () => {
-        if (response.statusCode !== 200) return reject(new Error('官方请求未成功'))
+        const allowNon200 = spec.url.hostname === 'public-operation-hkrpg.mihoyo.com' && spec.url.pathname === '/common/apicdkey/api/exchangeCdkey'
+        if (response.statusCode !== 200 && !allowNon200) return reject(new Error('官方请求未成功'))
         resolve({ localAddress, status: response.statusCode, body: Buffer.concat(chunks).toString('base64') })
       })
     })
@@ -102,10 +105,10 @@ function directHttp(spec, signal, agent) {
     request.on('error', reject); request.end(spec.body)
   })
 }
-async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, mode = 'balance', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
+async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, channel = '', biliCredential = null, mode = 'balance', redeemCode = '', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
   let gameDevice=''
-  if (['balance', 'legends','starrail','craft','expedition','daily_claim', 'routine'].includes(mode)) {
-    try { gameDevice=await getGameDevice({game:mode==='starrail'?'sr':'gs',owner,uid}) }
+  if (['balance', 'legends','starrail','starrail_redeem','craft','expedition','daily_claim', 'routine'].includes(mode)) {
+    try { gameDevice=await getGameDevice({game:['starrail','starrail_redeem'].includes(mode)?'sr':'gs',owner,uid}) }
     catch { return {completed:false,message:'固定游戏设备记录读取失败，请联系管理员检查设备记录。'} }
   }
   // Match the API's per-owner/per-mode 60-second guard without returning a
@@ -175,7 +178,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
     },10000)
     liveness.unref?.()
     ws.on('ping',()=>{lastInbound=Date.now()});ws.on('pong',()=>{lastInbound=Date.now()})
-    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status','battlepass_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
+    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(channel==='bilibili_pc'?{channel,credential:{account_uid:String(biliCredential?.account_uid||''),account_token:String(biliCredential?.account_token||''),account_type:Number(biliCredential?.account_type||0),device:String(biliCredential?.device||'')}}:{}), ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(mode==='starrail_redeem'?{code:String(redeemCode||'').toUpperCase()}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status','battlepass_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
 
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
@@ -227,7 +230,11 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
           if (++httpCount > 10 || phase) throw new Error('非法请求顺序')
           phase = true; stage = 'official_http'
           const spec = officialRequest(m, { ...credentials, owner: String(owner) }, counts)
-          const r = await directHttp(spec, abort.signal, httpAgent)
+          let r
+          try { r = await directHttp(spec, abort.signal, httpAgent) } catch (error) {
+            globalThis.logger?.warn?.('[游戏连接] ' + JSON.stringify({ mode, stage: 'official_http', error: String(error?.message || '').slice(0, 100) }))
+            throw error
+          }
           if (new URL(spec.url).hostname === 'passport-api.mihoyo.com') {
             try {
               const code = JSON.parse(Buffer.from(r.body, 'base64').toString('utf8'))?.retcode
@@ -239,7 +246,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
           phase = false; stage = 'api_wait'; return
         }
         if (m.type === 'udpOpen') {
-          if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || (mode === 'starrail' ? m.port !== 23301 : (m.port < 20000 || m.port > 22999))) throw new Error('不允许的游戏网关')
+          if (opened || !publicIPv4(m.host) || !Number.isInteger(m.port) || (['starrail','starrail_redeem'].includes(mode) ? m.port !== 23301 : (m.port < 20000 || m.port > 22999))) throw new Error('不允许的游戏网关')
           stage = 'game_udp'; opened = true; udp = dgram.createSocket('udp4')
           udp.on('error', fail)
           udp.on('message', data => {
