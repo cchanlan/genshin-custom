@@ -3,7 +3,9 @@ const order=['craft','expedition','daily_claim','battlepass','realm_coin','realm
 const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已中断，本轮已停止；新的独立指令将重新检查当前游戏状态。'})
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession}={}) {
- let current,offerNext,job,closed=false,ended=false,firstIdentity,lastMode
+ let current,offerNext,job,closed=false,ended=false,firstIdentity
+ const seen=new Set(),visits=new Map(),outcomes=new Map()
+ const canRetry=r=>r?.completed===false&&['not_sent','blocked','server_rejected'].includes(r.status)&&!['claimed','redispatched','crafted','stages','bonus','purchased'].some(k=>r[k])
  const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.freshCycle===true?{freshCycle:true}:{}),...(o.mode==='craft'?{count:o.craftCount,resinFallback:true,craftPlanVersion:3}:{})})
  const resolveCurrent=value=>{const waiting=current;current=null;waiting?.resolve(value)}
  return {
@@ -12,16 +14,18 @@ export function createRoutineSession({transport=runBalanceSession}={}) {
    if(closed||ended)return {...unknown(),startSent:false}
    if(current||!order.includes(options.mode))return unknown()
    if(firstIdentity&&firstIdentity!==String(options.owner)+':'+String(options.uid))return unknown()
-   if(lastMode&&order.indexOf(options.mode)<=order.indexOf(lastMode))return unknown()
+   // A later pass may revisit a skipped step, but never the same request id.
+   if(seen.has(options.requestId)||(visits.get(options.mode)||0)>=2||visits.has(options.mode)&&!canRetry(outcomes.get(options.mode)))return {...unknown(),startSent:false}
    try {if(await options.beforeConnect?.()===false)return {completed:false,status:'not_sent',message:'账号或登录状态已变更，本次未开始后续步骤。'}}catch{return {completed:false,status:'not_sent',message:'登录状态检查未完成，本次未开始后续步骤。'}}
    const result=new Promise(resolve=>{current={...descriptor(options),resolve}})
-   const next=descriptor(options);lastMode=options.mode
+   const next=descriptor(options);seen.add(options.requestId);visits.set(options.mode,(visits.get(options.mode)||0)+1)
    if(!job){
     firstIdentity=String(options.owner)+':'+String(options.uid)
     job=Promise.resolve().then(()=>transport({...options,mode:'routine',routineStep:next,progressAware:true,onRoutineStep:async payload=>{
      if(!current||payload.step?.requestId!==current.requestId||payload.step?.mode!==current.mode)throw Error('routine response mismatch')
      // Install continuation before resolving; the runner journals this result before offering the next step.
      const continuation=new Promise(resolve=>{offerNext=resolve})
+     outcomes.set(current.mode,payload.result)
      resolveCurrent(payload.result)
      if(closed){offerNext=null;return null}
      return continuation

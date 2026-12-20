@@ -46,24 +46,24 @@ test('dedupe survives more than eight triggers and game-day changes',async()=>{
  for(let i=0;i<10;i++)await f.run(id,{invocation:'new-'+i})
  f.advance(86400000);const before=f.calls.length,result=await f.run(id,{invocation:'original'});assert.equal(result.runId,first.runId);assert.equal(f.calls.length,before)
 })
-test('unknown craft stops this cycle but a new trigger starts a fresh request',async()=>{
+test('unknown craft is skipped without replay and a new trigger starts a fresh request',async()=>{
  const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['craft',false]]);assert.notEqual(a.steps.craft.eventKey,b.steps.craft.eventKey)
+ assert.equal(a.status,'pending');assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>c.name),[...order.slice(0,-1),'craft','balance',...order.slice(0,-1),'craft','balance']);assert.equal(a.steps.craft.attempt,1);assert.equal(b.steps.craft.attempt,1);assert.notEqual(a.steps.craft.eventKey,b.steps.craft.eventKey)
 })
 test('a new command executes a full new cycle without first querying the old craft',async()=>{
  let first=true;const f=fixture({action:async(name,args)=>{if(first&&name==='craft'&&!args.checkOnly){first=false;return {status:'unknown',completed:false}}}})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
+ assert.equal(a.status,'completed');assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...order.slice(0,-1).map(n=>[n,false]),['craft',true],['balance',false],...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
 })
 test('partial expeditions do not block a new cycle from checking current state',async()=>{
  const f=fixture({action:async name=>name==='expedition'?{status:'partial',completed:false,claimed:1,redispatched:0}:null})
- await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[['craft',false],['expedition',false],['craft',false],['expedition',false]])
+ await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const cycle=['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','expedition','balance'];assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...cycle.map((n,i)=>[n,i===7]),...cycle.map((n,i)=>[n,i===7])])
 })
 test('recovery-only never opens a fresh cycle after reconciliation',async()=>{
  let unknown=true;const f=fixture({action:async name=>{if(name==='craft'&&unknown)return {status:'unknown',completed:false}}})
  await f.run(id,{invocation:'a'});unknown=false;const r=await f.run(id,{invocation:'b',recoveryOnly:true})
- assert.equal(f.calls.length,2);assert.equal(f.calls[1].check,true);assert.notEqual(r.status,'completed')
+ assert.equal(f.calls.length,10);assert.equal(f.calls[9].check,true);assert.equal(r.status,'completed')
 })
 test('a saved no-completed expedition does not suppress future completed expeditions',async()=>{
  let fresh=false;const f=fixture({action:async name=>name==='expedition'&&!fresh?{uid:id.uid,status:'no_completed',completed:true,claimed:0,redispatched:0}:null})
@@ -87,7 +87,7 @@ test('persistent invocation reports and per-run history survive process recreati
 test('duplicate pending message replays its report, while every new trigger opts into freshCycle',async()=>{
  const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
  const a=await f.run(id,{invocation:'a'}),again=await f.run(id,{invocation:'a'})
- assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,1)
- await f.run(id,{invocation:'b'});assert.equal(f.calls.length,2);assert.equal(f.archives.length,1)
+ assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,9)
+ await f.run(id,{invocation:'b'});assert.equal(f.calls.length,18);assert.equal(f.archives.length,1)
  assert.equal(f.archives[0].steps.craft.state,'pending')
 })

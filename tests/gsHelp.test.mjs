@@ -61,6 +61,16 @@ test('main contains navigation only; each module owns exactly its catalog entrie
  assert.deepEqual(merged,entries);assert.equal(gsHelpData('unknown'),null)
  assert.ok(!gsHelpText().includes('#合成体力+3'));assert.ok(gsHelpText('daily').includes('#合成体力+3'));assert.ok(!gsHelpText('daily').includes('#配置ck'))
 })
+test('daily help names B服 routine and all eight steps',()=>{
+ const daily=gsHelpData('daily'),main=gsHelpData()
+ const routine=daily.groups[0].entries.find(entry=>entry.command==='#原神一条龙')
+ assert.match(routine.description,/官服 \/ B服均可/)
+ assert.match(routine.description,/纪行任务经验/)
+ assert.match(routine.aliases,/#B服扫码登录/)
+ assert.match(daily.tips.join('\n'),/B服扫码账号都可执行一条龙/)
+ assert.match(daily.tips.join('\n'),/八步/)
+ assert.equal(main.modules.find(module=>module.id==='daily').description,'余额、合成与八步一条龙')
+})
 test('interactive bind UID entry points retained outside registered rules',async()=>{
  const {Handler}=classes.get('user')
  for(const msg of ['#绑定uid','#原神绑定uid','#星铁绑定uid','#绝区零绑定uid']){

@@ -13,7 +13,8 @@ test('final read updates persistent normal-query cache; failed refresh preserves
  try {
   const source=new URL('../model/',import.meta.url);await fs.cp(source,path.join(tmp,'model'),{recursive:true});await fs.writeFile('package.json','{"type":"module"}')
   const {fileURLToPath,pathToFileURL}=await import('node:url')
-  await fs.symlink(path.resolve(cwd,'node_modules'),path.join(tmp,'node_modules'),'dir')
+  const modules = await fs.access(path.resolve(cwd,'node_modules')).then(()=>path.resolve(cwd,'node_modules'),()=>path.resolve(cwd,'../../node_modules'))
+  await fs.symlink(modules,path.join(tmp,'node_modules'),'dir')
   await fs.mkdir('plugins/xiaoyao-cvs-plugin/data/yaml',{recursive:true});await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml','"100000001":\n  stuid: "7"\n  stoken: test-token\n  mid: test-mid\n')
   const {refreshRoutineBalance:refresh}=await import(pathToFileURL(path.join(tmp,'model/routineBalanceClient.js')))
   const {queryBalance:query}=await import(pathToFileURL(path.join(tmp,'model/balanceApiClient.js')))

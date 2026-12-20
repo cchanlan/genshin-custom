@@ -23,7 +23,7 @@ zzz:{mark:'%'}
     <div class="game-ul">
       {{if game.uidList?.length > 0 }}
       {{each game.uidList uid idx}}
-      <div class="game-li  {{game.uid*1 === uid.uid*1 ? 'active':''}}">
+      <div class="game-li  {{game.bindingKey === uid.bindingKey ? 'active':''}}">
         <div class="game-idx">
           <span>{{idx+1}}</span>
         </div>
@@ -33,10 +33,14 @@ zzz:{mark:'%'}
             <div class="info">
               <div class="uid-info">
                 <div class="uid shadow">{{uid.uid}}<span>{{uid.uid}}</span></div>
-                <div class="type {{uid.type}}">{{uid.type==='ck'?'CK':'绑定'}}</div>
+                <div class="type {{uid.type}}">{{uid.hasCk && uid.hasBiliPc ? 'CK / B服' : uid.hasBiliPc ? 'B服' : uid.type==='ck'?'CK':'绑定'}}</div>
               </div>
               <div class="detail">
-                {{if uid.name && uid.level}}
+                {{if uid.hasCk && uid.hasBiliPc}}
+                <div class="no-info bili-pc-note">CK 登录保留 · B服可进游戏操作</div>
+                {{else if uid.hasBiliPc}}
+                <div class="no-info bili-pc-note">B服扫码账号 · 可进游戏操作（米游社数据不可用）</div>
+                {{else if uid.name && uid.level}}
                 <div class="name">{{uid.name}} Lv.{{uid.level}}</div>
                 {{else}}
                 {{if game.key!=='zzz'}}

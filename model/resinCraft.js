@@ -1,4 +1,5 @@
 import { isOtherUserMention, linkedScanId } from './queryIdentity.js'
+import { resolveGenshinBindingChannel } from './gameChannel.js'
 
 export const craftRule = '^#合成体力(?!\\s*帮助)'
 export const craftHelp = '发送 #合成体力+数量，例如 #合成体力+1。也支持 #合成体力1、#合成体力 1。\n数量为1～5的整数；每个消耗60点原粹树脂、1个晶核和100摩拉。只处理当前绑定的本人原神账号。'
@@ -12,6 +13,12 @@ export function craftIdentity(user, e) {
   const uid = String(user.getUid('gs') || '')
   if (!uid) return { message: '请先发送 #绑定uid你的原神UID 绑定账号，或私聊机器人发送 #扫码登录。' }
   const binding = user.getUidData(uid, 'gs')
+  const channel = resolveGenshinBindingChannel(binding)
+  if (channel === null && binding?.source === 'bili_pc') return { message: '当前账号渠道记录异常，请重新绑定游戏账号。' }
+  if (channel === 'bilibili_pc') {
+    if (!/^\d{8,12}$/.test(uid)) return { message: '当前 B服游戏UID格式异常，请重新完成 B服扫码登录。' }
+    return { uid, owner: String(user.qq), source: 'bili_pc', biliPc: true, selfId: String(e?.self_id ?? e?.bot?.uin ?? e?.bot?.self_id ?? ''), userId: String(user.qq), loginUserId: linkedScanId(user, e) }
+  }
   const mys = binding?.type === 'ck' ? user.mysUsers?.[binding.ltuid] : null
   if (!mys?.ck || String(mys.ltuid) !== String(binding.ltuid) || !mys.getUids('gs').map(String).includes(uid)) return { message: '当前原神UID尚未绑定本人CK，请私聊机器人发送 #扫码登录 后重试。' }
   if (!/^[1-3]\d{8}$/.test(uid)) return { message: '合成体力目前仅支持原神国服官服。' }

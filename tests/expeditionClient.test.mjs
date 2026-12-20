@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import YAML from 'yaml'
 import {validExpeditionResult} from '../model/expedition.js'
 import {createGameOperationQueue} from '../model/gameOperationQueue.js'
+import {resolveGenshinClientChannel} from '../model/gameChannel.js'
 const raw=await fs.readFile(new URL('../model/expeditionClient.js',import.meta.url),'utf8'),source=raw.replace(/^import .*$/gm,'').replace('export async function runExpedition','async function runExpedition')
 const args={uid:'102515702',owner:'7',userId:'42',ck:'ltuid=7;',eventKey:'message-1'}
 function result(o,status='completed'){return {uid:Number(o.uid),requestId:o.requestId,status,completed:status==='completed',claimed:3,redispatched:status==='completed'?3:0,queried_at:new Date().toISOString(),message:'已领取3处，重新派遣尚未确认'}}
@@ -16,7 +17,7 @@ async function harness(fn,entry={stoken:'local-token',mid:'local-mid',stuid:'7'}
  await fs.mkdir('plugins/xiaoyao-cvs-plugin/data/yaml',{recursive:true});await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml',YAML.stringify({'102515702':entry}))
  const calls=[];let reply=o=>result(o)
  const queue=createGameOperationQueue({maxWaitMs:1000})
- const run=new Function('isLoginUserId','readGameCredentials','fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validExpeditionResult','runGameOperation','isGameOperationOwner',source+';return runExpedition')(isLoginUserId,readGameCredentials,fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async o=>{calls.push(o);return reply(o)},validExpeditionResult,queue.run,queue.isOwner)
+ const run=new Function('isLoginUserId','readGameCredentials','fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validExpeditionResult','runGameOperation','isGameOperationOwner','resolveGenshinClientChannel',source+';return runExpedition')(isLoginUserId,readGameCredentials,fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async o=>{calls.push(o);return reply(o)},validExpeditionResult,queue.run,queue.isOwner,resolveGenshinClientChannel)
  try{await fn({run,calls,queue,setReply:f=>reply=f,tmp})}finally{process.chdir(cwd);delete globalThis[Symbol.for('genshin.balance.api.runtime.v1')];await fs.rm(tmp,{recursive:true,force:true})}
 }
 test('missing same-UID stoken prevents start and network',()=>harness(async({run,calls})=>{let starts=0;const r=await run({...args,onStart:()=>starts++});assert.match(r.message,/#扫码登录/);assert.equal(starts,0);assert.equal(calls.length,0)},{}))

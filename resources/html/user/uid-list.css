@@ -146,6 +146,15 @@ nobr {
 .uid-list .game-inner .info .uid-info .type.reg {
   background: #666;
 }
+.uid-list .game-inner .info .uid-info .type.bili_pc {
+  width: 48px;
+  background: #6d78a8;
+  font-weight: bold;
+}
+.uid-list .game-inner .info .detail .bili-pc-note {
+  color: #53618e;
+  font-weight: bold;
+}
 .uid-list .game-inner .info .detail {
   font-size: 14px;
   text-shadow: 0 0 2px #fff;

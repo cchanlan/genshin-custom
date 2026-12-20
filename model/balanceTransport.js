@@ -1,5 +1,5 @@
 import { apiAddress } from './balanceEndpoint.js'
-import { openBalanceSocket } from './balanceSocket.js'
+import { openBalanceSocket,markBalanceSocketFailure } from './balanceSocket.js'
 import { getBalanceConfig } from './balanceConfig.js'
 export { apiAddress } from './balanceEndpoint.js'
 import { getGameDevice } from './gameDevice.js'
@@ -113,7 +113,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
   }
   // Match the API's per-owner/per-mode 60-second guard without returning a
   // misleading not_sent result for an operation already accepted into queue.
-  if (/^https:\/\//i.test(String(apiUrl))) await reserveApiRateSlot(mode, owner)
+  if (!_skipRateSlot && /^https:\/\//i.test(String(apiUrl))) await reserveApiRateSlot(mode, owner)
   if (typeof beforeConnect === 'function' && !['craft_status','expedition_status','daily_status','daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status','battlepass_status'].includes(mode)) {
     let allowed = false
     try { allowed = await beforeConnect() !== false } catch {}
@@ -126,7 +126,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
     }
   }
   let connected
-  try { connected=await openBalanceSocket(apiUrl) } catch {
+  try { connected=await openBalanceSocket(apiUrl,{preferredIps:getBalanceConfig().cfPreferredIps}) } catch {
     try{globalThis.logger?.warn?.('[游戏连接] '+JSON.stringify({mode,stage:'api_connect',http:0,udpSent:0,udpReceived:0}))}catch{}
     return {completed:false,transportFailure:true,startSent:false,message:'游戏服务连接未建立，请稍后再试。'}
   }
@@ -188,7 +188,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
         stats.udpSent++; udp.send(data, err => { if (err) fail() })
       }
     }
-    ws.on('error', fail); ws.on('close', () => { if (!ended) fail() })
+    ws.on('error', () => { if(!ended)markBalanceSocketFailure(ws);fail() }); ws.on('close', () => { if (!ended) { markBalanceSocketFailure(ws); fail() } })
     ws.on('message', async (raw, isBinary) => {
       if (ended) return
       lastInbound=Date.now()

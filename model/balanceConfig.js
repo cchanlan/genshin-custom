@@ -14,9 +14,12 @@ export function getBalanceConfig() {
 export function setBalanceConfig(data) {
   const apiUrl = String(data.apiUrl || '').trim()
   if (apiUrl) apiAddress(apiUrl)
-  const fallbackApiUrl=String(data.fallbackApiUrl??read(local).fallbackApiUrl??'').trim()
+  const current=read(local)
+  const fallbackApiUrl=String(data.fallbackApiUrl??current.fallbackApiUrl??'').trim()
   if(fallbackApiUrl)apiAddress(fallbackApiUrl)
+  const cfPreferredIps=String(data.cfPreferredIps??current.cfPreferredIps??'').trim()
+  if(cfPreferredIps.length>2048)throw Error('Cloudflare优选IP配置过长')
   fs.mkdirSync(new URL('../config/', import.meta.url), { recursive: true })
   const target = fileURLToPath(local), tmp = `${target}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, YAML.stringify({ ...read(local), apiUrl, fallbackApiUrl }), { mode: 0o600 }); fs.renameSync(tmp, target)
+  fs.writeFileSync(tmp, YAML.stringify({ ...current, apiUrl, fallbackApiUrl, cfPreferredIps }), { mode: 0o600 }); fs.renameSync(tmp, target)
 }

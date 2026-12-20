@@ -12,7 +12,7 @@ import {routineReport} from '../model/genshinRoutineReport.js'
 export class genshinRoutine extends plugin {
  constructor(){
   super({name:'原神一条龙',dsc:'原神日常与自动一条龙',event:'message',priority:299,rule:[{reg:routineRule,fnc:'routine'}]})
-  this.scheduler=createRoutineScheduler({resolveIdentity:sub=>this.identity({user_id:sub.senderId}),
+  this.scheduler=createRoutineScheduler({resolveIdentity:sub=>this.identity({user_id:sub.senderId,self_id:sub.selfId}),
    run:(identity,options)=>runGenshinRoutine(identity,{...options,onStart:recovering=>this.sendTo(options.subscription,this.warning(recovering)),onQueued:position=>this.sendTo(options.subscription,'自动一条龙已加入游戏操作队列，当前排第 '+position+' 位。')}),
    sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}

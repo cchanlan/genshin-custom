@@ -6,10 +6,13 @@ import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
 import YAML from 'yaml'
-import { validCraftResult } from '../model/resinCraft.js'
+import { validCraftResult, craftRule, craftHelp, parseCraftCount, craftIdentity, craftResultText } from '../model/resinCraft.js'
 import {createGameOperationQueue} from '../model/gameOperationQueue.js'
+import {resolveGenshinClientChannel} from '../model/gameChannel.js'
 const raw=await fs.readFile(new URL('../model/resinCraftClient.js',import.meta.url),'utf8')
 const source=raw.replace(/^import .*$/gm,'').replace('export async function craftResin','async function craftResin')
+const appRaw=await fs.readFile(new URL('../apps/resinCraft.js',import.meta.url),'utf8')
+const appSource=appRaw.slice(appRaw.indexOf('export class')).replace('export class','return class')
 const args={uid:'102515702',owner:'7',userId:'42',ck:'ltuid=7;',count:1,eventKey:'message-1'}
 function result(options,status='not_sent'){return {uid:Number(options.uid),count:options.craftCount,requestId:options.requestId,completed:false,status,message:'checked'}}
 async function harness(fn,entry={stoken:'local-token',mid:'local-mid',stuid:'7'}){
@@ -17,7 +20,7 @@ async function harness(fn,entry={stoken:'local-token',mid:'local-mid',stuid:'7'}
  await fs.mkdir('plugins/xiaoyao-cvs-plugin/data/yaml',{recursive:true});await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/42.yaml',YAML.stringify({'102515702':entry}))
  const calls=[];let reply=options=>result(options)
  const queue=createGameOperationQueue({maxWaitMs:1000})
- const run=new Function('isLoginUserId','readGameCredentials','fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validCraftResult','runGameOperation','isGameOperationOwner',source+';return craftResin')(isLoginUserId,readGameCredentials,fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async options=>{calls.push(options);return reply(options)},validCraftResult,queue.run,queue.isOwner)
+ const run=new Function('isLoginUserId','readGameCredentials','fs','path','crypto','YAML','getBalanceConfig','runBalanceSession','validCraftResult','runGameOperation','isGameOperationOwner','resolveGenshinClientChannel',source+';return craftResin')(isLoginUserId,readGameCredentials,fs,path,crypto,YAML,()=>({apiUrl:'https://example.invalid'}),async options=>{calls.push(options);return reply(options)},validCraftResult,queue.run,queue.isOwner,resolveGenshinClientChannel)
  try{await fn({run,calls,queue,setReply:f=>reply=f,tmp})}finally{process.chdir(cwd);delete globalThis[Symbol.for('genshin.balance.api.runtime.v1')];await fs.rm(tmp,{recursive:true,force:true})}
 }
 test('missing same-UID login ticket never calls network or start reply',()=>harness(async({run,calls})=>{let starts=0;const r=await run({...args,onStart:()=>starts++});assert.match(r.message,/#扫码登录/);assert.equal(starts,0);assert.equal(calls.length,0)},{}))
@@ -84,3 +87,15 @@ test('fresh routine bypasses only its old pending journal, while preserving the 
  await queue.run({identity,kind:'routine',token},()=>run({...args,actionToken:token,freshCycle:true,eventKey:'fresh'}))
  assert.equal(calls[0].mode,'craft');assert.equal(calls[0].freshCycle,true);assert.notEqual(calls[0].requestId,oldId)
 }))
+
+test('B服独立合成入口加载当前UID授权后再进入统一游戏队列',async()=>{
+ const replies=[],loaded=[],calls=[]
+ class Plugin{constructor(options){Object.assign(this,options)}async reply(value){replies.push(value);return true}}
+ const binding={type:'bili_pc',source:'bili_pc',uid:'501616623',bindingKey:'bili_pc:501616623'}
+ const user={qq:'42',getUid:()=> '501616623',getUidData:()=>binding,mysUsers:{}}
+ const Handler=new Function('plugin','NoteUser','craftRule','craftHelp','parseCraftCount','craftIdentity','craftResultText','craftResin','loadBiliPcGameCredential',appSource)(Plugin,{create:async()=>user},craftRule,craftHelp,parseCraftCount,craftIdentity,craftResultText,async identity=>{calls.push(identity);return {status:'not_sent',message:'ok'}},async identity=>{loaded.push(identity);return {account_uid:'123456789',account_token:'x'.repeat(40),account_type:14,device:'a'.repeat(32)}})
+ const h=new Handler();h.e={self_id:'9',user_id:'42',msg:'#合成体力+1',message_id:'m1',isGroup:false}
+ await h.craft()
+ assert.equal(loaded.length,1);assert.equal(loaded[0].uid,'501616623');assert.equal(loaded[0].selfId,'9')
+ assert.equal(calls.length,1);assert.equal(calls[0].biliCredential.account_uid,'123456789');assert.equal(replies.length,1)
+})

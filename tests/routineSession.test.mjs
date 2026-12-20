@@ -39,8 +39,8 @@ test('disconnect cannot silently start another login',async()=>{
 test('failure before the first result remains unknown and read-only recovery is available',async()=>{
  const f=fake({failAt:'craft'}),s=createRoutineSession(f);assert.equal((await s.request(req('craft','a'))).status,'unknown');assert.equal((await s.request(req('craft_status','a'))).status,'not_sent');await s.close();assert.deepEqual(f.calls,['routine','craft_status'])
 })
-test('other account and repeated step are refused on an existing session',async()=>{
- const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request({...req('expedition','b'),owner:'8'})).status,'unknown');assert.equal((await s.request(req('craft','c'))).status,'unknown');await s.close();assert.deepEqual(f.steps,['craft'])
+test('other accounts, repeated request ids and already completed steps are refused',async()=>{
+ const f=fake(),s=createRoutineSession(f);await s.request(req('craft','a'));assert.equal((await s.request({...req('expedition','b'),owner:'8'})).status,'unknown');assert.equal((await s.request(req('craft','a'))).status,'unknown');assert.equal((await s.request(req('craft','c'))).startSent,false);await s.close();assert.deepEqual(f.steps,['craft'])
 })
 test('mismatched progress cannot confirm a local pending request',async()=>{
  const s=createRoutineSession({transport:async o=>o.onRoutineStep({step:{...o.routineStep,requestId:'b'.repeat(64)},result:{completed:true}})});assert.equal((await s.request(req('craft','a'))).status,'unknown');await s.close()
@@ -71,4 +71,10 @@ test('fresh-cycle policy reaches every routine step but not old status reads',as
  }})
  await s.request({...req('craft','a'),freshCycle:true});await s.request({...req('expedition','b'),freshCycle:true});await s.close()
  assert.ok(descriptors.every(step=>step.freshCycle===true))
+})
+
+test('one safe failed step can be retried once, but a third attempt is rejected',async()=>{
+ const steps=[],s=createRoutineSession({transport:async o=>{let step=o.routineStep;while(step){steps.push(step.mode);step=await o.onRoutineStep({step,result:{completed:false,status:'not_sent'}})}return {completed:false}}})
+ await s.request(req('craft','a'));await s.request(req('expedition','b'));await s.request(req('craft','c'))
+ assert.equal((await s.request(req('craft','d'))).startSent,false);await s.close();assert.deepEqual(steps,['craft','expedition','craft'])
 })

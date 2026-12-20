@@ -41,6 +41,7 @@ const COLUMNS = {
         let ds = data[game] || {}
         ret[game] = {
           uid: ds.uid || "",
+          bindingKey: ds.bindingKey || "",
           data: ds.data || {},
         }
       })
@@ -81,12 +82,15 @@ class UserDB extends BaseModel {
     lodash.forEach(user._games, (gameDs, game) => {
       games[game] = {
         uid: gameDs.uid,
+        bindingKey: gameDs.bindingKey || "",
         data: {},
       }
       lodash.forEach(gameDs.data, (ds, uid) => {
         games[game].data[uid] = {
           uid: ds.uid,
           type: ds.type,
+          source: ds.type === "bili_pc" ? "bili_pc" : (ds.source || undefined),
+          queryable: ds.type === "bili_pc" || ds.queryable === false ? false : undefined,
         }
       })
     })

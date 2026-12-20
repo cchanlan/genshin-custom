@@ -8,7 +8,7 @@ export const helpGroups = [
     "entries": [
       {
         "command": "#原石 / *星琼",
-        "description": "原石、星琼有缓存时只读旧余额；当月札记与月历照常查询",
+        "description": "原石、星琼有缓存时只读旧余额；B服扫码账号读取游戏内余额，不提供米游社札记/月历",
         "aliases": "原石＝札记；星琼也可用 #星琼 / #星铁星琼",
         "rules": [
           "ledger.ledger"
@@ -29,7 +29,7 @@ export const helpGroups = [
       },
       {
         "command": "#更新原石 / *更新星琼",
-        "description": "重新登录读取最新余额，并更新对应游戏的余额缓存",
+        "description": "重新登录读取最新余额；B服扫码账号更新游戏内余额，米游社札记/月历仍不可用",
         "aliases": "星铁也可用 #星铁更新星琼；更新可能使在线游戏下线",
         "rules": [
           "ledger.ledger"
@@ -90,8 +90,8 @@ export const helpGroups = [
       },
       {
         "command": "#原神一条龙",
-        "description": "每次重新合成检查 → 到期派遣领取重派 → 委托 → 洞天宝钱/好感 → 周树脂 → 余额",
-        "aliases": "180树脂最多3个、120最多2个；库存3→再合2、库存2→再合3；周树脂限1份",
+        "description": "官服 / B服均可：每次重查合成 → 到期派遣领取重派 → 委托 → 纪行任务经验 → 洞天宝钱/好感 → 周树脂 → 余额",
+        "aliases": "B服先发送 #B服扫码登录；满180合3、满120合2\n库存3→再合2、库存2→再合3；周树脂限1份",
         "rules": [
           "genshinRoutine.routine"
         ],
@@ -195,6 +195,33 @@ export const helpGroups = [
           "#删除uid+2",
           "#星铁删除uid2",
           "#绝区零解绑uid1"
+        ],
+        "tag": ""
+      },
+      {
+        "command": "#B服扫码登录",
+        "description": "在触发本指令的私聊或QQ群发送二维码，用B站App本人确认B服渠道授权",
+        "aliases": "也可 #原神B服扫码登录；添加或重扫用 #重新B服扫码登录；QQ频道暂不开放；群二维码对群成员可见",
+        "rules": [
+          "biliPcLogin.start"
+        ],
+        "samples": [
+          "#B服扫码登录",
+          "#原神B服扫码登录",
+          "#重新B服扫码登录",
+          "#原神重新B服扫码登录"
+        ],
+        "tag": "本人扫码"
+      },
+      {
+        "command": "#取消B服扫码登录",
+        "description": "停止当前触发会话的B服扫码轮询",
+        "aliases": "仅停止发起本次二维码的私聊或群聊会话",
+        "rules": [
+          "biliPcLogin.cancel"
+        ],
+        "samples": [
+          "#取消B服扫码登录"
         ],
         "tag": ""
       },

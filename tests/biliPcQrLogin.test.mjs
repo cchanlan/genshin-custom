@@ -1,0 +1,192 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BILI_PC_GAME_ID, BILI_PC_QR_CREATE, BILI_PC_QR_POLL, BILI_PC_COMBO_LOGIN,
+  BiliPcQrError, createBiliPcQr, makeQrUrl, classifyBiliPcPoll, createBiliPcQrImage,
+  waitForBiliPcQr, loginBiliPcGame, enterBiliPcGame, readBiliPcGameConfig, encryptBiliCredentialStore, decryptBiliCredentialStore, isSupportedChatContext, qrSessionKey,
+  parseBiliPcLoginCommand, loadBiliPcAccessKey, saveBiliPcAccessKey, clearBiliPcAccessKey } from '../model/biliPcQrLogin.js'
+
+const ticket = 'pc.synthetic-only-test-ticket'
+const generated = () => ({ code: 0, ticket, redirect_url: 'https://game.bilibili.com/sdk/scanH5/', game_base_id: 105667 })
+const response = value => ({ ok: true, text: async () => JSON.stringify(value) })
+
+test('request creates official PC QR using game_id 4963 and emits expected Bilibili App route', async () => {
+  let request
+  const transaction = await createBiliPcQr({ fetchImpl: async (url, init) => { request = { url, init }; return response(generated()) } })
+  assert.equal(request.url, BILI_PC_QR_CREATE)
+  assert.equal(request.init.method, 'POST')
+  assert.deepEqual(Object.fromEntries(request.init.body), { game_id: BILI_PC_GAME_ID })
+  const url = new URL(transaction.qrUrl)
+  assert.equal(url.origin, 'https://game.bilibili.com')
+  assert.equal(url.pathname, '/sdk/scanH5/')
+  assert.equal(url.searchParams.get('ticket'), ticket)
+  assert.equal(url.searchParams.get('fromNative'), 'biligame://portal/auth/login/qrcode')
+  assert.equal(url.searchParams.get('id'), '105667')
+})
+
+test('QR creation rejects an untrusted redirect before encoding', () => {
+  for (const redirect_url of ['http://game.bilibili.com/sdk/scanH5/', 'https://elsewhere.invalid/sdk/scanH5/', 'https://user:pw@game.bilibili.com/sdk/scanH5/']) {
+    assert.throws(() => makeQrUrl({ ...generated(), redirect_url }), BiliPcQrError)
+  }
+})
+
+test('QR creation rejects non-PC ticket and invalid game entry id', () => {
+  assert.throws(() => makeQrUrl({ ...generated(), ticket: 'android.fake' }), BiliPcQrError)
+  assert.throws(() => makeQrUrl({ ...generated(), game_base_id: '../../' }), BiliPcQrError)
+})
+
+test('QR image renderer requests an ordinary PNG and enforces provider size limit', async () => {
+  let seen
+  const buffer = Buffer.from('PNG-test')
+  const result = await createBiliPcQrImage(makeQrUrl(generated()).qrUrl, {
+    QRCode: { toBuffer: async (url, options) => { seen = { url, options }; return buffer } },
+  })
+  assert.equal(result, buffer)
+  assert.equal(seen.options.type, 'png')
+  assert.equal(seen.options.width, 420)
+  await assert.rejects(() => createBiliPcQrImage(makeQrUrl(generated()).qrUrl, {
+    QRCode: { toBuffer: async () => Buffer.alloc(900000) },
+  }), /二维码生成失败/)
+})
+
+test('poll stays pending until actual access_key exists; code 0 alone is not a login', () => {
+  assert.deepEqual(classifyBiliPcPoll({ code: 122022 }), { state: 'waiting_scan' })
+  assert.deepEqual(classifyBiliPcPoll({ code: 122021, message: '已扫码，请确认' }), { state: 'waiting_confirmation' })
+  assert.deepEqual(classifyBiliPcPoll({ code: 122023 }), { state: 'expired' })
+  assert.deepEqual(classifyBiliPcPoll({ code: 122024 }), { state: 'waiting_result' })
+  assert.deepEqual(classifyBiliPcPoll({ code: 0, data: {} }), { state: 'unrecognized_success', code: 0 })
+})
+
+test('poll returns an access_key only from a recognized response field and rejects a different game', () => {
+  const value = 'test_only_access_key_not_real'
+  assert.equal(classifyBiliPcPoll({ code: 0, data: { access_key: value, game_id: '4963' } }).accessKey, value)
+  assert.equal(classifyBiliPcPoll({ code: 122024, data: { accessKey: value } }).state, 'authorized')
+  assert.equal(classifyBiliPcPoll({ code: 0, data: { accessKey: value } }).state, 'authorized')
+  assert.deepEqual(classifyBiliPcPoll({ code: 0, game_id: '2270', access_key: value }), { state: 'wrong_game', code: 0 })
+  assert.equal(classifyBiliPcPoll({ code: 0, data: { token: value } }).state, 'unrecognized_success')
+})
+
+test('poll sends only game_id and ticket and silently waits for scan/confirmation', async () => {
+  const urls = [], states = []
+  let now = 0, request = 0
+  const fetchImpl = async (url, init) => {
+    urls.push([url, Object.fromEntries(init.body)])
+    request++
+    return response(request === 1 ? { code: 122022 } : { code: 122021, message: '已扫码，请确认' })
+  }
+  const promise = waitForBiliPcQr({ transaction: { ticket }, fetchImpl, intervalMs: 1, timeoutMs: 4,
+    now: () => now, sleepImpl: async ms => { now += ms }, onState: state => states.push(state) })
+  await assert.rejects(promise, /等待时间已到/)
+  assert.ok(urls.every(([url, fields]) => url === BILI_PC_QR_POLL && fields.game_id === '4963' && fields.ticket === ticket))
+  assert.deepEqual(states, ['waiting_confirmation'])
+})
+
+test('poll never accepts a mismatched game or expires silently', async () => {
+  await assert.rejects(() => waitForBiliPcQr({ transaction: { ticket }, timeoutMs: 10,
+    fetchImpl: async () => response({ code: 122023 }), sleepImpl: async () => {} }), /二维码已过期/)
+  await assert.rejects(() => waitForBiliPcQr({ transaction: { ticket }, timeoutMs: 10,
+    fetchImpl: async () => response({ code: 0, access_key: 'test_only_access_key', game_id: '2270' }) }), /游戏不一致/)
+})
+
+test('channel ticket is exchanged for a channel-14 MiHoYo game session without persisting the token', async () => {
+  let request
+  const result = await loginBiliPcGame('test_only_access_key_not_real', {
+    appKey: 'test_only_app_key_not_real_1234',
+    fetchImpl: async (url, init) => { request = { url, init }; return response({ retcode: 0, data: { open_id: 'test-open-id', combo_token: 'test_only_combo_token_123456', account_type: 14 } }) },
+  })
+  assert.equal(result.validated, true)
+  assert.equal(result.accountType, 14)
+  assert.equal(request.url, BILI_PC_COMBO_LOGIN)
+  const body = JSON.parse(request.init.body)
+  assert.equal(body.app_id, 4)
+  assert.equal(body.channel_id, 14)
+  assert.equal(JSON.parse(body.data).access_key, 'test_only_access_key_not_real')
+  assert.match(body.device, /^[0-9a-f]{32}$/)
+  assert.match(body.sign, /^[0-9a-f]{64}$/)
+  await assert.rejects(() => loginBiliPcGame('test_only_access_key_not_real', {
+    appKey: 'test_only_app_key_not_real_1234', fetchImpl: async () => response({ retcode: -103 }),
+  }), /未接受/)
+  await assert.rejects(() => loginBiliPcGame('test_only_access_key_not_real', {
+    appKey: '', fetchImpl: async () => response({ retcode: 0, data: {} }),
+  }), /配置未就绪/)
+})
+
+test('private game worker config is absent-safe and never exposes token values', () => {
+  const config = readBiliPcGameConfig()
+  assert.equal(typeof config.uid, 'string')
+  assert.equal(typeof config.worker, 'string')
+  assert.equal(typeof config.python, 'string')
+  assert.equal(typeof enterBiliPcGame, 'function')
+  const encrypted = encryptBiliCredentialStore({ accessKey: 'test-only-access-key' }, 'test-only-storage-key')
+  assert.notEqual(encrypted.includes('test-only-access-key'), true)
+  assert.deepEqual(decryptBiliCredentialStore(encrypted, 'test-only-storage-key'), { accessKey: 'test-only-access-key' })
+})
+
+test('QR is delivered in the triggering private chat or QQ group, but not channel contexts', () => {
+  assert.equal(isSupportedChatContext({ isPrivate: true, user_id: 'opaque-user-id' }), true)
+  assert.equal(isSupportedChatContext({ message_type: 'private', user_id: 123 }), true)
+  assert.equal(isSupportedChatContext({ isGroup: true, group_id: 'group-openid', user_id: 'openid-user' }), true)
+  assert.equal(isSupportedChatContext({ group_openid: 'group-openid', user_id: 'openid-user' }), true)
+  assert.equal(isSupportedChatContext({ isPrivate: true, user_id: 'x', guild_id: 'g', channel_id: 'c' }), false)
+  assert.equal(isSupportedChatContext({ user_id: 'x' }), false)
+})
+
+test('session identity preserves QQBot OpenID and isolates each group context', () => {
+  assert.equal(qrSessionKey({ self_id: 'bot:100', user_id: 'openid-ABC_xyz' }), '["bot:100","private","","openid-ABC_xyz"]')
+  assert.equal(qrSessionKey({ self_id: 123, group_id: 'group-openid', user_id: 'openid-ABC_xyz' }), '["123","group","group-openid","openid-ABC_xyz"]')
+  assert.notEqual(qrSessionKey({ self_id: 123, group_id: 'group-A', user_id: 'openid' }), qrSessionKey({ self_id: 123, group_id: 'group-B', user_id: 'openid' }))
+  assert.equal(qrSessionKey({ self_id: 'bot', user_id: '' }), '')
+})
+
+test('cancelled poll does not make a network request', async () => {
+  const controller = new AbortController(); controller.abort()
+  let called = false
+  await assert.rejects(() => waitForBiliPcQr({ transaction: { ticket }, signal: controller.signal,
+    fetchImpl: async () => { called = true; return response({ code: 0, access_key: 'test_only_access_key' }) } }), /已取消/)
+  assert.equal(called, false)
+})
+
+test('B服扫码指令支持重新扫码并保留原有别名',()=>{
+ assert.deepEqual(parseBiliPcLoginCommand('#B服扫码登录'),{action:'start',force:false})
+ assert.deepEqual(parseBiliPcLoginCommand('#原神B服扫码登录'),{action:'start',force:false})
+ assert.deepEqual(parseBiliPcLoginCommand('#重新B服扫码登录'),{action:'start',force:true})
+ assert.deepEqual(parseBiliPcLoginCommand('#原神重新B服扫码登录'),{action:'start',force:true})
+ assert.deepEqual(parseBiliPcLoginCommand('#取消B服扫码登录'),{action:'cancel'})
+ assert.equal(parseBiliPcLoginCommand('#B服扫码登录 额外参数'),null)
+})
+
+test('B服授权按 UID 隔离保存，兼容旧记录、子账号和统一余额队列',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'bili-credential-store-'))
+ const moduleUrl=pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../model/biliPcQrLogin.js')).href
+ const code=`import fs from 'node:fs';import crypto from 'node:crypto';
+import {saveBiliPcAccessKey,loadBiliPcAccessKey,clearBiliPcAccessKey,queryBiliPcBalance,encryptBiliCredentialStore,decryptBiliCredentialStore} from ${JSON.stringify(moduleUrl)};
+fs.mkdirSync('plugins/genshin/config',{recursive:true});
+fs.writeFileSync('plugins/genshin/config/bili.pc.private.json',JSON.stringify({storage_key:'test-storage-key',credential_store:'store.enc'}));
+const main={selfId:'9',userId:'2606138772'};
+saveBiliPcAccessKey(main,'test_access_key_one','501616623');
+saveBiliPcAccessKey(main,'test_access_key_two','507903604');
+const one=loadBiliPcAccessKey(main,{uid:'501616623'}),two=loadBiliPcAccessKey(main,{uid:'507903604'}),missing=loadBiliPcAccessKey(main,{uid:'999999999'});
+saveBiliPcAccessKey({selfId:'9',userId:'sub-account'},'test_access_key_sub','534293677');
+const sub=loadBiliPcAccessKey({selfId:'9',userId:'main-account',loginUserId:'sub-account'},{uid:'534293677'});
+clearBiliPcAccessKey(main,{uid:'501616623',accessKey:'test_access_key_one'});
+const storageSecret=crypto.createHash('sha256').update('test-storage-key').digest();
+const raw=decryptBiliCredentialStore(fs.readFileSync('store.enc','utf8'),storageSecret);
+const legacyUser={selfId:'9',userId:'legacy-user'};
+raw[crypto.createHash('sha256').update('9'+String.fromCharCode(0)+'legacy-user').digest('hex')]={accessKey:'legacy_access_key',gameUid:'',savedAt:1};
+fs.writeFileSync('store.enc',encryptBiliCredentialStore(raw,storageSecret));
+const legacyBefore=loadBiliPcAccessKey(legacyUser,{uid:'507903604'});
+saveBiliPcAccessKey(legacyUser,'legacy_access_key','507903604');
+const legacyAfter=loadBiliPcAccessKey(legacyUser,{uid:'507903604'});
+let queued='';const balance=await queryBiliPcBalance({self_id:'9',user_id:'2606138772'},{uid:'507903604',runOperation:async(options,task)=>{queued=options.identity;return task()},login:async()=>({openId:'123456789',comboToken:'x'.repeat(40),accountType:14,device:'a'.repeat(32)}),enter:async()=>({completed:true,uid:'507903604',balances:{primogems:6,mora:1950,intertwined_fate:0,acquaint_fate:0}})});
+console.log(JSON.stringify({one:one.accessKey,two:two.accessKey,missing,sub:sub.accessKey,firstCleared:loadBiliPcAccessKey(main,{uid:'501616623'}),secondStill:loadBiliPcAccessKey(main,{uid:'507903604'}).accessKey,legacyBefore:legacyBefore.accessKey,legacyAfter:legacyAfter.accessKey,queued,balance:balance.available}));`
+ try {
+  const run=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8'})
+  assert.equal(run.status,0,run.stderr||run.stdout)
+  const result=JSON.parse(run.stdout.trim().split(/\r?\n/).at(-1))
+  assert.deepEqual(result,{one:'test_access_key_one',two:'test_access_key_two',missing:null,sub:'test_access_key_sub',firstCleared:null,secondStill:'test_access_key_two',legacyBefore:'legacy_access_key',legacyAfter:'legacy_access_key',queued:'gs:2606138772:507903604',balance:true})
+ } finally { await fs.rm(root,{recursive:true,force:true}) }
+})

@@ -140,77 +140,122 @@ export default class NoteUser extends BaseModel {
   }
 
   async save() {
-    // 删除UID或CK后，先统一校准各游戏的当前UID，再落盘。
+    // 删除UID或CK后校准当前绑定；同号 CK/B服 通过 bindingKey 区分，不能只按数字UID归一。
     this._map = false
     for (const game of Object.keys(this._games || {})) {
       const ds = this.getGameDs(game)
-      const { map, list } = this.getUidMapList(game)
-      ds.uid = (map[ds.uid] ? ds.uid : list[0]?.uid) || ""
+      const state = this.getUidMapList(game, "all")
+      let selected = ds.bindingKey ? state.bindingMap[ds.bindingKey] : null
+      if (!selected && ds.uid) selected = state.map[String(ds.uid)]
+      if (!selected) selected = state.list[0]
+      ds.uid = selected?.uid ? String(selected.uid) : ""
+      ds.bindingKey = selected?.bindingKey || ""
     }
     await this.db.saveDB(this)
   }
 
   getUidMapList(game = "gs", type = "all") {
-    if (this._map?.[game]?.[type]) {
-      return this._map[game][type]
-    }
+    if (this._map?.[game]?.[type]) return this._map[game][type]
     game = this.gameKey(game)
-    let uidMap = {}
-    let uidList = []
+    const uidMap = {}
+    const uidList = []
+    const bindingMap = {}
     lodash.forEach(this.mysUsers, mys => {
-      if (!mys) {
-        return
-      }
-      lodash.forEach(mys.uids[game] || [], uid => {
-        uid = uid + ""
-        if (uid && !uidMap[uid]) {
-          uidMap[uid] = mys.getUidData(uid, game)
-          uidList.push(uidMap[uid])
-        }
+      if (!mys) return
+      lodash.forEach(mys.uids[game] || [], rawUid => {
+        const uid = String(rawUid || "")
+        if (!uid) return
+        const binding = mys.getUidData(uid, game)
+        const bindingKey = `ck:${uid}:${String(binding?.ltuid || mys.ltuid || "")}`
+        if (uidMap[uid]) return
+        const entry = { ...binding, uid, bindingKey, hasCk: true, hasBiliPc: false }
+        bindingMap[bindingKey] = entry
+        uidMap[uid] = entry
+        uidList.push(entry)
       })
     })
     if (type === "all") {
-      let gameDs = this.getGameDs(game)
-      lodash.forEach(gameDs.data, ds => {
-        if (ds.uid && !uidMap[ds.uid]) {
-          uidMap[ds.uid] = ds
-          uidList.push(ds)
+      const gameDs = this.getGameDs(game)
+      lodash.forEach(gameDs.data, raw => {
+        if (!raw?.uid) return
+        const uid = String(raw.uid)
+        const bindingKey = raw.type === "bili_pc" ? `bili_pc:${uid}` : `reg:${uid}`
+        if (bindingMap[bindingKey]) return
+        const entry = raw.type === "bili_pc"
+          ? { ...raw, uid, source: "bili_pc", queryable: false, bindingKey, hasCk: false, hasBiliPc: true }
+          : { ...raw, uid, bindingKey, hasCk: false, hasBiliPc: false }
+        if (raw.type === "bili_pc") {
+          // Keep one visible row per numeric UID, but retain both channel records
+          // in bindingMap so CK-only and B game operations remain independent.
+          bindingMap[bindingKey] = entry
+          const index = uidList.findIndex(item => String(item.uid) === uid)
+          if (index >= 0) {
+            const previous = uidList[index]
+            const activeKey = String(gameDs.bindingKey || "")
+            uidList[index] = {
+              ...previous,
+              type: "bili_pc",
+              hasCk: previous.hasCk === true || previous.type === "ck",
+              hasBiliPc: true,
+              ckBindingKey: previous.ckBindingKey || (previous.type === "ck" ? previous.bindingKey : ""),
+              biliBindingKey: bindingKey,
+              bindingKey: activeKey === bindingKey || activeKey === previous.bindingKey ? activeKey : previous.bindingKey,
+            }
+          } else {
+            uidList.push(entry)
+            if (!uidMap[uid]) uidMap[uid] = entry
+          }
+        } else if (!uidMap[uid]) {
+          bindingMap[bindingKey] = entry
+          uidMap[uid] = entry
+          uidList.push(entry)
         }
       })
+      const activeKey = String(gameDs.bindingKey || "")
+      const active = activeKey ? bindingMap[activeKey] : null
+      if (active && String(active.uid) === String(gameDs.uid)) uidMap[String(gameDs.uid)] = active
     }
-
     this._map = this._map || {}
     this._map[game] = this._map[game] || {}
-    this._map[game][type] = {
-      map: uidMap,
-      list: uidList,
-    }
+    this._map[game][type] = { map: uidMap, list: uidList, bindingMap }
     return this._map[game][type]
   }
 
   getUidData(uid = "", game = "gs") {
-    if (!uid) {
-      uid = this.getUid(game)
+    game = this.gameKey(game)
+    if (!uid) uid = this.getUid(game)
+    const target = String(uid || "")
+    if (!target) return undefined
+    const state = this.getUidMapList(game, "all")
+    const main = this.getGameDs(game)
+    if (String(main.uid || "") === target && main.bindingKey && state.bindingMap[main.bindingKey]) {
+      return state.bindingMap[main.bindingKey]
     }
-    return this.getUidMapList(game, "all").map[uid]
+    return state.map[target]
   }
 
-  /** 有Uid */
   hasUid(uid = "", game = "") {
-    if (!uid) {
-      return this.getUidMapList(game, "all").list?.length > 0
-    }
-    return !!this.getUidData(uid, game)
+    if (!uid) return this.getUidMapList(game, "all").list.length > 0
+    const target = String(uid)
+    return this.getUidMapList(game, "all").list.some(item => String(item.uid) === target)
   }
 
-  /** 获取CK-Uid */
   getCkUid(game = "gs") {
-    let uid = this.getUid(game)
-    let { map, list } = this.getUidMapList(game, "ck")
-    return (map[uid] ? uid : list[0]?.uid) || ""
+    const current = String(this.getUid(game) || "")
+    const state = this.getUidMapList(game, "ck")
+    return (state.map[current] ? current : state.list[0]?.uid) || ""
   }
 
-  /** 获取CK-Uid列表 */
+  getCkUidData(uid = "", game = "gs") {
+    if (!uid) uid = this.getCkUid(game)
+    return this.getUidMapList(game, "ck").map[String(uid || "")]
+  }
+
+  getMainBindingKey(game = "gs") {
+    const uid = String(this.getUid(game) || "")
+    return String(this.getUidData(uid, game)?.bindingKey || "")
+  }
+
   getCkUidList(game = "gs") {
     return this.getUidMapList(game, "ck").list
   }
@@ -232,28 +277,26 @@ export default class NoteUser extends BaseModel {
 
   /** 获取当前的MysUser对象 */
   getMysUser(game = "gs") {
-    if (lodash.isEmpty(this.mysUsers)) {
-      return false
-    }
-    let uid = this.getCkUid(game)
-    if (!uid) {
-      return false
-    }
-    let uidData = this.getUidData(uid, game)
-    return this.mysUsers[uidData.ltuid]
+    if (lodash.isEmpty(this.mysUsers)) return false
+    const uid = this.getCkUid(game)
+    if (!uid) return false
+    const uidData = this.getCkUidData(uid, game)
+    return uidData ? this.mysUsers[uidData.ltuid] : false
   }
 
-  // 添加UID
-  addRegUid(uid, game = "gs", save = true) {
+  addRegUid(uid, game = "gs", save = true, meta = {}) {
     game = this.gameKey(game)
-    uid = uid + ""
-    let gameDs = this.getGameDs(game)
-    gameDs.data[uid] = { uid, type: "reg" }
+    uid = String(uid)
+    const gameDs = this.getGameDs(game)
+    gameDs.data[uid] = { uid, ...meta, type: meta.type || "reg" }
     this._map = false
-    this.setMainUid(uid, game, false)
-    if (save) {
-      return this.save()
-    }
+    const bindingKey = meta.type === "bili_pc" ? `bili_pc:${uid}` : `reg:${uid}`
+    this.setMainUid(uid, game, false, bindingKey)
+    if (save) return this.save()
+  }
+
+  addBiliPcUid(uid, game = "gs", save = true) {
+    return this.addRegUid(uid, game, save, { type: "bili_pc", source: "bili_pc", queryable: false })
   }
 
   // 删除UID
@@ -265,20 +308,10 @@ export default class NoteUser extends BaseModel {
 
   getGameDs(game = "gs") {
     game = this.gameKey(game)
-    if (!this._games[game]) {
-      this._games[game] = {
-        uid: "",
-        data: {},
-      }
-    }
+    if (!this._games[game]) this._games[game] = { uid: "", bindingKey: "", data: {} }
     return this._games[game]
   }
 
-  /**
-   * 设置当前用户的绑定uid
-   * @param uid 要绑定的uid
-   * @param game
-   */
   autoRegUid(uid = "", game = "gs") {
     if (this.getUid(game)) {
       return uid
@@ -288,23 +321,32 @@ export default class NoteUser extends BaseModel {
   }
 
   // 切换绑定CK生效的UID
-  setMainUid(uid = "", game = "gs", save = true) {
-    this._map = false
+  setMainUid(uid = "", game = "gs", save = true, bindingKey = "") {
     game = this.gameKey(game)
-    if (uid < 100 || !uid) {
-      let uids = this.getUidList(game)
-      uid = (uids?.[uid] || uids?.[0])?.uid || ""
+    const state = this.getUidMapList(game, "all")
+    let selected
+    const index = (typeof uid === "number" || /^\d{1,2}$/.test(String(uid || ""))) ? Number(uid) : NaN
+    if (Number.isInteger(index) && index >= 0 && index < 100) {
+      selected = state.list[index]
+    } else {
+      const target = String(uid || "")
+      if (bindingKey) selected = state.bindingMap[String(bindingKey)]
+      if (!selected && target) {
+        const gameDs = this.getGameDs(game)
+        if (String(gameDs.uid || "") === target && gameDs.bindingKey) selected = state.bindingMap[gameDs.bindingKey]
+        if (!selected) selected = state.map[target]
+      }
+      if (!selected && !target) selected = state.list[0]
     }
-    if (uid && !this.hasUid(uid, game)) {
-      return false
-    }
-    this.getGameDs(game).uid = uid ? String(uid) : ""
-    if (save) {
-      return this.save()
-    }
+    if (!selected?.uid) return false
+    const gameDs = this.getGameDs(game)
+    gameDs.uid = String(selected.uid)
+    gameDs.bindingKey = String(selected.bindingKey || "")
+    this._map = false
+    if (save) return this.save()
+    return true
   }
 
-  // 添加MysUser
   async addMysUser(mysUser) {
     this.mysUsers[mysUser.ltuid] = mysUser
     this._map = false

@@ -211,8 +211,8 @@ export default class User extends base {
     // 判断是原神还是星铁
     let user = await this.user()
     // 获取当前uid
-    let uidData = user.getUidData("", (game = game), this.e)
-    if (!uidData || uidData.type !== "ck" || !uidData.ltuid) {
+    let uidData = user.getCkUidData(user.getCkUid(game), game)
+    if (!uidData || !uidData.ltuid) {
       return `删除失败：当前的UID${uidData?.uid}无CK信息`
     }
     let mys = await MysUser.create(uidData.ltuid)
@@ -262,7 +262,7 @@ export default class User extends base {
   async showUid_bak() {
     let user = await this.user()
     let msg = []
-    let typeMap = { ck: "CK Uid", reg: "绑定 Uid" }
+    let typeMap = { ck: "CK Uid", bili_pc: "B服扫码 UID", reg: "绑定 Uid" }
     lodash.forEach({ gs: "原神 (#uid)", sr: "星穹铁道 (*uid)" }, (gameName, game) => {
       let uidList = user.getUidList(game)
       let currUid = user.getUid(game)
@@ -271,9 +271,10 @@ export default class User extends base {
         msg.push(`暂无，通过${game === "gs" ? "#" : "*"}绑定123456789来绑定UID`)
         return true
       }
+      const currentBindingKey = user.getMainBindingKey(game)
       lodash.forEach(uidList, (ds, idx) => {
-        let tmp = `${++idx}: ${ds.uid} (${typeMap[ds.type]})`
-        if (currUid * 1 === ds.uid * 1) {
+        let tmp = `${++idx}: ${ds.uid} (${typeMap[ds.type] || "绑定 Uid"})`
+        if (currentBindingKey ? currentBindingKey === ds.bindingKey : currUid * 1 === ds.uid * 1) {
           tmp += " ☑"
         }
         msg.push(tmp)
@@ -303,6 +304,7 @@ export default class User extends base {
     lodash.forEach(uids, ds => {
       ds.uidList = user.getUidList(ds.key)
       ds.uid = user.getUid(ds.key)
+      ds.bindingKey = user.getMainBindingKey(ds.key)
       lodash.forEach(ds.uidList, uidDs => {
         if (ds.key !== "zzz") {
           let player = Player.create(uidDs.uid, ds.key)

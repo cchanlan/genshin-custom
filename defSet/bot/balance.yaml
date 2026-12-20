@@ -2,3 +2,5 @@
 apiUrl: "https://genshin.cchanlan.dpdns.org"
 # IPv6备用入口，使用内层TLS验证并加密会话；需要机器人主机支持IPv6。
 fallbackApiUrl: "http://cchanlan.dpdns.org:2536/genshin-api/v1/tunnel"
+# 内置Cloudflare主入口优选IP：留空自动；填 off 关闭；也可填逗号/空格分隔的IPv4或IPv6
+cfPreferredIps: ""

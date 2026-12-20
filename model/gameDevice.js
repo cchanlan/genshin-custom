@@ -7,7 +7,7 @@ const pending=new Map()
 export function validGameDevice(value){return typeof value==='string' && /^[a-f0-9]{32}$/.test(value)}
 export async function getGameDevice({game,owner,uid,root=defaultRoot}){
  owner=String(owner);uid=String(uid)
- if(!['gs','sr'].includes(game)||!/^\d{1,20}$/.test(owner)||!/^[1-3]\d{8}$/.test(uid))throw Error('invalid game device identity')
+ if(!['gs','sr'].includes(game)||!/^\d{1,20}$/.test(owner)||!/^[1-35]\d{8}$/.test(uid))throw Error('invalid game device identity')
  const identity=game+':'+owner+':'+uid,key=crypto.createHash('sha256').update(identity).digest('hex')
  const target=path.resolve(root,key+'.json')
  if(pending.has(target))return pending.get(target)

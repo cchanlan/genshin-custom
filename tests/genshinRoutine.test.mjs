@@ -12,7 +12,7 @@ const clone=x=>x==null?x:structuredClone(x)
 function fixture(options={}) {
  let now=options.now??start,record=clone(options.record),saved=0,subs=[]
  const calls=[],waits=[],queue=createGameOperationQueue({maxWaitMs:1000}),store={load:async()=>clone(record),save:async(id,r)=>{saved++;if(options.failSave===saved)throw Error('disk full');record=clone(r)},archive:async()=>{},subscriptions:async()=>clone(subs),saveSubscriptions:async r=>{subs=clone(r)}}
- const actions=Object.fromEntries(Object.keys(ok).map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};return clone(options.results?.[name]??{...ok[name],...(['daily','battlepass'].includes(name)?{day:gameDay(now)}:{})})}]))
+ const actions=Object.fromEntries(Object.keys(ok).map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};const pick=options.results?.[name],value=typeof pick==='function'?await pick(opts):pick;return clone(value??{...ok[name],...(['daily','battlepass'].includes(name)?{day:gameDay(now)}:{})})}]))
  const run=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{waits.push(ms);now+=ms},queue:queue.run,actions,...(options.sessionFactory?{sessionFactory:options.sessionFactory}:{}),checkCredentials:async()=>options.credentials||'',supports:async()=>options.supports!==false})
  return {run,store,calls,waits,queue,get record(){return record},get now(){return now},set now(n){now=n},get subscriptions(){return subs}}
 }
@@ -32,6 +32,19 @@ test('missing own binding cannot start routine',()=>{
 })
 test('eight steps ordered, same lock, five second gaps, no credential persistence',async()=>{
  const f=fixture();const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance']);assert.deepEqual(f.waits,[5000,5000,5000,5000,5000,5000,5000]);assert.ok(f.calls.every(x=>x.options.actionToken===f.calls[0].options.actionToken));assert.equal(f.calls[0].options.count,3);assert.equal(f.calls[2].options.claimOnly,true);assert.equal(f.queue.state.active.size,0);assert.ok(!JSON.stringify(f.record).includes('PRIVATE'));assert.ok(!JSON.stringify(f.record).includes('DEVICE'))
+})
+test('routine logs each step with safe diagnostic fields only',async()=>{
+ const previous=globalThis.logger,lines=[]
+ globalThis.logger={info:value=>lines.push(String(value)),warn:value=>lines.push(String(value))}
+ try{
+  const f=fixture();const r=await f.run({...identity,biliCredential:{account_uid:'123456789',account_token:'PRIVATE_COMBO_TOKEN',device:'PRIVATE_DEVICE'}},{invocation:'log-test'})
+  assert.equal(r.status,'completed')
+ }finally{if(previous===undefined)delete globalThis.logger;else globalThis.logger=previous}
+ const entries=lines.filter(x=>x.startsWith('[原神一条龙] ')).map(x=>JSON.parse(x.slice('[原神一条龙] '.length)))
+ const starts=entries.filter(x=>x.event==='step_start'),ends=entries.filter(x=>x.event==='step_result')
+ assert.deepEqual(starts.map(x=>x.step),Object.keys(ok));assert.deepEqual(ends.map(x=>x.step),Object.keys(ok))
+ assert.ok(ends.every(x=>typeof x.elapsedMs==='number'&&typeof x.status==='string'&&typeof x.account==='string'))
+ assert.ok(!lines.join(' ').includes('PRIVATE_COMBO_TOKEN'));assert.ok(!lines.join(' ').includes('PRIVATE_DEVICE'));assert.ok(!lines.join(' ').includes('PRIVATE'))
 })
 test('same UID manual and automatic each start a new complete cycle',async()=>{
  const f=fixture();await f.run(identity);await f.run({...identity,userId:'43'});assert.equal(f.calls.length,16)
@@ -80,18 +93,19 @@ const {default:nodeFs}=await import('node:fs/promises')
 const appText=await nodeFs.readFile(new URL('../apps/genshinRoutine.js',import.meta.url),'utf8')
 const {routineRule,routineHelp,routineText,displayTime}=await import('../model/genshinRoutine.js')
 function appFixture({noIdentity=false}={}) {
- const replies=[],calls=[],sent=[];let rendered=0,scheduled=[]
+ const replies=[],calls=[],sent=[],identityEvents=[];let rendered=0,scheduled=[],schedulerOptions
  const scheduler={tick:async()=>{},get:async()=>undefined,disable:async()=>{calls.push('disable');return {enabled:false}},enable:async(target,ident,time)=>{scheduled.push({target,ident,time});return {nextAt:start+60000}}}
  class Plugin {constructor(options){Object.assign(this,options)}async reply(x){replies.push(x);return true}}
  const user={getUid:()=>noIdentity?'':identity.uid,getUidData:()=>({type:'ck',ltuid:'7'}),mysUsers:{7:{ck:'ltuid=7;',ltuid:'7',device:'',getUids:()=>[identity.uid]}},qq:'42'}
  const code=appText.slice(appText.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',"'file:///plugins/genshin/apps/genshinRoutine.js'")
- const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','displayTime','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,/routine\/report.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async()=>user},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,displayTime,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',()=>scheduler,()=>({load:async()=>null}),routineReport)
+ const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','displayTime','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,/routine\/report.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async e=>{identityEvents.push(e);return user}},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,displayTime,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',options=>{schedulerOptions=options;return scheduler},()=>({load:async()=>null}),routineReport)
  const h=new Handler();h.e={self_id:'9',user_id:'42',isGroup:true,group_id:'123',msg:'#原神一条龙'}
- return {h,replies,calls,scheduled,get rendered(){return rendered}}
+ return {h,replies,calls,scheduled,identityEvents,get rendered(){return rendered},get schedulerOptions(){return schedulerOptions}}
 }
 test('chat without binding shows prompt and never calls a game action',async()=>{const x=appFixture({noIdentity:true});await x.h.routine();assert.equal(x.calls.length,0);assert.match(x.replies[0],/#绑定uid.*#扫码登录/)})
 test('disable still works after UID or CK removed',async()=>{const x=appFixture({noIdentity:true});x.h.e.msg='#关闭自动原神一条龙';await x.h.routine();assert.deepEqual(x.calls,['disable'])})
 test('enable alias stores original bot sender and destination',async()=>{const x=appFixture();x.h.e.msg='#开启自动+08:01+原神自动一条龙';await x.h.routine();assert.equal(x.scheduled[0].time,'08:01');assert.equal(x.scheduled[0].target.groupId,'123');assert.equal(x.scheduled[0].ident.uid,identity.uid)})
+test('scheduled identity preserves bot self id for B credential lookup',async()=>{const x=appFixture();await x.schedulerOptions.resolveIdentity({selfId:'9',senderId:'42'});assert.equal(x.identityEvents.at(-1).self_id,'9');assert.equal(x.identityEvents.at(-1).user_id,'42')})
 test('cron report renders without any event object',async()=>{const x=appFixture();delete x.h.e;const messages=[];await x.h.report({uid:identity.uid,day:'2026-12-04',status:'completed',updatedAt:start,steps:{}},async m=>{messages.push(m);return true});assert.equal(x.rendered,1);assert.equal(messages[0].type,'image')})
 test('standalone expedition and commission entries have been removed',async()=>{const files=await nodeFs.readdir(new URL('../apps/',import.meta.url));assert.ok(!files.includes('expedition.js'));assert.ok(!files.includes('dailyCommission.js'))})
 
@@ -137,12 +151,18 @@ test('independent progress can skip craft without claiming a new 180 resin consu
 test('supplemented craft reports its actual quantity and cost',async()=>{
  const f=fixture({results:{craft:{...progressResult(1,'supplement'),priorCount:2,stock:1}}});const r=await f.run(identity);assert.equal(r.status,'completed');const image=routineReport(r);assert.equal(image.condensed,'1');assert.equal(image.resin,'60');assert.match(image.rows[0].message,/补合 1 个/)
 })
-test('safe lack of materials does not block later independent steps on a healthy session',async()=>{
- const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
+test('safe lack of materials does not block later independent steps and is retried once before balance',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','craft','balance']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.craft.attempt,2);assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
  const resumed=fixture({record:r,results:{craft:progressResult(0,'daily_done')}});const done=await resumed.run(identity);assert.equal(done.status,'completed');assert.deepEqual(resumed.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance'])
 })
-test('unknown craft still blocks later actions even with a healthy transport',async()=>{
- const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft'])
+test('unknown craft is skipped and only its original receipt is checked at the end',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','craft','balance']);assert.equal(f.calls[7].options.checkOnly,true);assert.equal(r.steps.craft.state,'pending');assert.equal(r.steps.craft.attempt,1);assert.equal(r.steps.balance.state,'done');assert.match(r.message,/浓缩树脂/)
+})
+test('uncertain mission XP is skipped, later steps continue, and one backfill completes it',async()=>{
+ let passes=0
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{battlepass:()=>++passes===1?{uid:identity.uid,mode:'battlepass',completed:false,status:'unknown',claimed:0,mutationRequests:1,proof:'request_journaled'}:{...ok.battlepass,day:gameDay(f.now)}}})
+ const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','battlepass','balance']);assert.equal(r.steps.battlepass.state,'done');assert.equal(r.steps.battlepass.attempt,1);assert.equal(r.steps.realmCoin.state,'done');assert.equal(r.steps.balance.state,'done')
+ const backfill=f.calls.filter(x=>x.name==='battlepass');assert.equal(backfill.length,2);assert.equal(backfill[0].options.eventKey,backfill[1].options.eventKey);assert.equal(backfill[1].options.checkOnly,true);assert.equal(backfill[1].options.freshCycle,false)
 })
 test('manual rerun starts at craft instead of resuming any old step',async()=>{
  const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
@@ -294,4 +314,19 @@ test('stale mission game day stops instead of declaring success',async()=>{
 test('historical completed seven-step journals remain readable, not silently rerun',async()=>{
  const f=fixture();await f.run(identity,{invocation:'old'});const record=structuredClone(f.record);record.version=2;delete record.steps.battlepass
  const g=fixture({record});const r=await g.run(identity,{recoveryOnly:true});assert.equal(r.status,'completed');assert.equal(g.calls.length,0)
+})
+
+test('multiple unknown steps only check original receipts and never resend mutations',async()=>{
+ const unknown={completed:false,status:'unknown'}
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{expedition:{...unknown,claimed:1,redispatched:0},battlepass:{...unknown,uid:identity.uid,mode:'battlepass',claimed:0,mutationRequests:1}}})
+ const r=await f.run(identity)
+ for(const name of ['expedition','battlepass']){
+  const calls=f.calls.filter(x=>x.name===name);assert.equal(calls.length,2);assert.equal(calls[1].options.checkOnly,true);assert.equal(calls[0].options.eventKey,calls[1].options.eventKey);assert.equal(r.steps[name].state,'pending')
+ }
+ assert.equal(r.steps.balance.state,'done');assert.equal(r.status,'pending')
+})
+test('a failed balance read gets one bounded retry',async()=>{
+ let reads=0
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{balance:()=>++reads===1?{uid:identity.uid,completed:false,status:'not_sent'}:ok.balance}})
+ assert.equal((await f.run(identity)).status,'completed');assert.equal(reads,2)
 })

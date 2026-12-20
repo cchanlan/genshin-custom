@@ -1,5 +1,6 @@
 import { isOtherUserMention } from './queryIdentity.js'
 import NoteUser from './mys/NoteUser.js'
+import { resolveGenshinBindingChannel } from './gameChannel.js'
 
 // Read only the sender's current account for this game; never switch to another CK UID.
 export function balanceIdentity(user, e, game) {
@@ -12,6 +13,9 @@ export function balanceIdentity(user, e, game) {
   const uid = String(user.getUid(game) || '')
   if (!uid) return { message: '尚未绑定' + name + 'UID，请发送 ' + bind + '，或私聊机器人发送 #扫码登录。' }
   const binding = user.getUidData(uid, game)
+  const channel = resolveGenshinBindingChannel(binding)
+  if (channel === null && binding?.source === 'bili_pc') return { message: '当前账号渠道记录异常，请重新绑定游戏账号。' }
+  if (channel === 'bilibili_pc') return game === 'gs' ? { uid, source: 'bili_pc' } : { message: 'B服扫码账号目前仅支持原神游戏。' }
   const mys = binding?.type === 'ck' ? user.mysUsers?.[binding.ltuid] : null
   if (typeof mys?.ck !== 'string' || !mys.ck.trim() || !binding.ltuid ||
       String(mys.ltuid) !== String(binding.ltuid) || !mys.getUids(game).map(String).includes(uid)) {
@@ -27,6 +31,7 @@ export async function prepareBalanceIdentity(e, game) {
     e.uid = identity.uid
     e.mysSelfUid = true
     e.game = game
+    e.biliPcUid = identity.source === 'bili_pc'
   }
   return identity
 }

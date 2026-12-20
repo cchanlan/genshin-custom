@@ -17,8 +17,9 @@ export function validBalance(r, uid, options) {
 }
 async function cached(uid, owner) {
   try {
+    if (!/^[1-3]\d{8}$/.test(String(uid))) return null
     const r = JSON.parse(await fs.readFile(path.join(cacheDir, `${uid}.json`), 'utf8'))
-    return r.owner === owner && validBalance(r, uid) ? r : null
+    return r.owner === owner && (r.channel == null || r.channel === 'official') && validBalance(r, uid) ? r : null
   } catch { return null }
 }
 export async function queryBalance({ uid, owner, ck, device, userId, loginUserId, onStart, onQueued, canContinue, forceRefresh = false }) {
@@ -81,12 +82,15 @@ export async function queryBalance({ uid, owner, ck, device, userId, loginUserId
   }
 }
 
-export async function saveBalanceSnapshot(result, uid, owner) {
-  if (!/^[1-3]\d{8}$/.test(String(uid)) || !/^\d{1,20}$/.test(String(owner)) || !validBalance(result, uid, { maxAge: 300000 })) throw new Error('invalid balance snapshot')
-  const safe = { owner: String(owner), uid: Number(uid), completed: true, primary_store_snapshot_seen: true,
+export async function saveBalanceSnapshot(result, uid, owner, channel = 'official') {
+  const official = channel === 'official'
+  const uidValid = official ? /^[1-3]\d{8}$/.test(String(uid)) : channel === 'bilibili_pc' && /^\d{8,12}$/.test(String(uid))
+  if (!uidValid || !/^\d{1,20}$/.test(String(owner)) || !validBalance(result, uid, { maxAge: 300000 })) throw new Error('invalid balance snapshot')
+  const safe = { channel, owner: String(owner), uid: Number(uid), completed: true, primary_store_snapshot_seen: true,
     queried_at: result.queried_at, balances: Object.fromEntries(keys.map(key => [key, result.balances[key]])) }
   await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 })
-  const target = path.join(cacheDir, `${uid}.json`), tmp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`
+  const cacheName = official ? `${uid}.json` : `bili_pc-${uid}.json`
+  const target = path.join(cacheDir, cacheName), tmp = `${target}.${crypto.randomBytes(6).toString('hex')}.tmp`
   await fs.writeFile(tmp, JSON.stringify(safe), { mode: 0o600 }); await fs.rename(tmp, target)
   state.cooldown.delete(`${owner}:${uid}`)
   return safe
