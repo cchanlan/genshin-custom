@@ -38,6 +38,7 @@ async function reserveApiRateSlot(mode, owner) {
 }
 const routes = new Map([
   ['cngfdispatch.yuanshen.com/query_cur_region', ['GET', 2]],
+  ['cnqddispatch.yuanshen.com/query_cur_region', ['GET', 2]],
   ['api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie', ['GET', 1]],
   ['api-takumi.mihoyo.com/account/binding/api/genAuthKeyByCookieToken', ['POST', 1]],
   ['public-operation-hkrpg.mihoyo.com/common/apicdkey/api/exchangeCdkey', ['GET', 1]],
@@ -105,7 +106,9 @@ function directHttp(spec, signal, agent) {
     request.on('error', reject); request.end(spec.body)
   })
 }
-async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, channel = '', biliCredential = null, mode = 'balance', redeemCode = '', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
+async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials = {}, channel = '', biliCredential = null, biliAccessKey, discoverUid = false, signal, mode = 'balance', redeemCode = '', craftCount, requestId, onStats, beforeConnect, routineStep, onRoutineStep, progressAware = false, _skipRateSlot = false }) {
+  const cancelledResult = () => ({ completed: false, code: 'cancelled', message: '已取消本次登录。' })
+  if (signal?.aborted) return cancelledResult()
   let gameDevice=''
   if (['balance', 'legends','starrail','starrail_redeem','craft','expedition','daily_claim', 'routine'].includes(mode)) {
     try { gameDevice=await getGameDevice({game:['starrail','starrail_redeem'].includes(mode)?'sr':'gs',owner,uid}) }
@@ -130,6 +133,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
     try{globalThis.logger?.warn?.('[游戏连接] '+JSON.stringify({mode,stage:'api_connect',http:0,udpSent:0,udpReceived:0}))}catch{}
     return {completed:false,transportFailure:true,startSent:false,message:'游戏服务连接未建立，请稍后再试。'}
   }
+  if (signal?.aborted) { connected.terminate(); return cancelledResult() }
   return new Promise(resolve => {
     let ws=connected, udp, opened = false, ended = false, ready = false, phase = false
     let binaryUdp = false, batch, compression, localAck, edgeAck = false
@@ -145,12 +149,13 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
         : phase ? '米游社登录接口响应超时，请稍后再试'
           : stats.udpSent > 0 && stats.udpReceived === 0 ? '游戏服务器未响应，请联系机器人管理员检查出站UDP网络'
             : '余额读取超时，请稍后再试'
+    const cancelled = () => finish({completed:false,code:'cancelled',message:'已取消本次登录。'})
     const finish = result => {
       if (ended) return
       ended = true; batch?.close()
       if (localAck) { stats.udpLocalAck = localAck.stats(); localAck.close() }
       if (compression) { stats.udpCompression = compression.stats(); compression.close() }
-      clearTimeout(timer); clearInterval(liveness); abort.abort(); httpAgent.destroy()
+      clearTimeout(timer); clearInterval(liveness); signal?.removeEventListener('abort', cancelled); abort.abort(); httpAgent.destroy()
       if (!result?.completed) {
         // Only local stage names and counters are logged. Never print errors,
         // account ids, URLs, cookies or official response bodies.
@@ -177,8 +182,10 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
       try{ws.ping()}catch{fail()}
     },10000)
     liveness.unref?.()
+    signal?.addEventListener('abort',cancelled,{once:true})
+    if(signal?.aborted){cancelled();return}
     ws.on('ping',()=>{lastInbound=Date.now()});ws.on('pong',()=>{lastInbound=Date.now()})
-    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(channel==='bilibili_pc'?{channel,credential:{account_uid:String(biliCredential?.account_uid||''),account_token:String(biliCredential?.account_token||''),account_type:Number(biliCredential?.account_type||0),device:String(biliCredential?.device||'')}}:{}), ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(mode==='starrail_redeem'?{code:String(redeemCode||'').toUpperCase()}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status','battlepass_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
+    const startSession=()=>{ stage = 'api_ready'; send({ type: 'start', version: 1, transports: ['bili_login','starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_BROTLI, UDP_BATCH] : [UDP_BATCH], features: ['bili_login','starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode) ? [UDP_EDGE_ACK] : [], mode, gameDevice, ...(discoverUid?{discoverUid:true}:{}), ...(channel==='bilibili_pc'?{channel,credential:mode==='bili_auth'?{access_key:biliAccessKey}:{account_uid:String(biliCredential?.account_uid||''),account_token:String(biliCredential?.account_token||''),account_type:Number(biliCredential?.account_type||0),device:String(biliCredential?.device||'')}}:{}), ...(mode==='routine'?{step:routineStep,progressAware:progressAware===true}:{}), ...(mode==='starrail_redeem'?{code:String(redeemCode||'').toUpperCase()}:{}), ...(['expedition','expedition_status','daily_claim','daily_status', 'daily_claim_status','realm_coin_status','realm_fetter_status','realm_resin_status','battlepass_status'].includes(mode) ? { requestId } : ['craft','craft_status'].includes(mode) ? { count: craftCount, requestId } : {}), uid: String(uid || ''), owner: String(owner || ''), device: typeof device === 'string' ? device.slice(0, 128) : '', fp: fp?.data?.device_fp || '' }) }
 
     const receiveBatch = raw => {
       for (const data of decodeBatch(raw)) {
@@ -203,8 +210,8 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
         const m = JSON.parse(raw.toString())
         if (m.type === 'ready') {
           const transport = m.transport ?? 'json'
-          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode))) throw new Error('Invalid transport negotiation')
-          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode)
+          if (ready || ![UDP_BROTLI, UDP_BATCH, 'json'].includes(transport) || (transport === UDP_BROTLI && !['bili_login','starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode))) throw new Error('Invalid transport negotiation')
+          edgeAck = m.features?.includes(UDP_EDGE_ACK) === true && ['bili_login','starrail','balance', 'legends','craft','expedition','daily_claim', 'routine'].includes(mode)
           stats.udpEdgeAck = edgeAck
           stage = 'official_login'; ready = true; binaryUdp = transport !== 'json'; stats.udpTransport = transport
           const sendBinary = data => {
@@ -285,6 +292,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
 
 const ENDPOINT_STATE=Symbol.for('genshin.balance.endpoint.preference.v1')
 export async function runBalanceSession(options){
+ if(options.signal?.aborted)return {completed:false,code:'cancelled',message:'已取消本次登录。'}
  const config=getBalanceConfig()
  let fallback=options.fallbackApiUrl
  if(fallback===undefined)fallback=options.apiUrl===config.apiUrl?config.fallbackApiUrl:''
@@ -295,7 +303,7 @@ export async function runBalanceSession(options){
  const preference=state.get(key)||0
  if(state.size>32)for(const[k,until]of state)if(until<=Date.now())state.delete(k)
  const endpoints=secondary&&secondary!==primary?(preference>Date.now()?[secondary,primary]:[primary,secondary]):[primary]
- const readonly=['craft_status','expedition_status','daily_status','daily_claim_status','routine_info','preflight','battlepass_status'].includes(options.mode)
+ const readonly=['craft_status','expedition_status','daily_status','daily_claim_status','routine_info','bili_info','bili_auth','preflight','battlepass_status'].includes(options.mode)
  let result
  for(let i=0;i<endpoints.length;i++){
   result=await runBalanceAttempt({...options,apiUrl:endpoints[i],_skipRateSlot:i>0})

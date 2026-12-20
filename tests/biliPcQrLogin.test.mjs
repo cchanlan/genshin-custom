@@ -4,10 +4,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { BILI_PC_GAME_ID, BILI_PC_QR_CREATE, BILI_PC_QR_POLL, BILI_PC_COMBO_LOGIN,
   BiliPcQrError, createBiliPcQr, makeQrUrl, classifyBiliPcPoll, createBiliPcQrImage,
-  waitForBiliPcQr, loginBiliPcGame, enterBiliPcGame, readBiliPcGameConfig, encryptBiliCredentialStore, decryptBiliCredentialStore, isSupportedChatContext, qrSessionKey,
+  waitForBiliPcQr, loginBiliPcGame, enterBiliPcGame, checkBiliPcApiReady, encryptBiliCredentialStore, decryptBiliCredentialStore, isSupportedChatContext, qrSessionKey,
   parseBiliPcLoginCommand, loadBiliPcAccessKey, saveBiliPcAccessKey, clearBiliPcAccessKey } from '../model/biliPcQrLogin.js'
 
 const ticket = 'pc.synthetic-only-test-ticket'
@@ -92,38 +92,34 @@ test('poll never accepts a mismatched game or expires silently', async () => {
     fetchImpl: async () => response({ code: 0, access_key: 'test_only_access_key', game_id: '2270' }) }), /游戏不一致/)
 })
 
-test('channel ticket is exchanged for a channel-14 MiHoYo game session without persisting the token', async () => {
+test('channel exchange delegates to the shared API without a local channel key or worker', async () => {
   let request
   const result = await loginBiliPcGame('test_only_access_key_not_real', {
-    appKey: 'test_only_app_key_not_real_1234',
-    fetchImpl: async (url, init) => { request = { url, init }; return response({ retcode: 0, data: { open_id: 'test-open-id', combo_token: 'test_only_combo_token_123456', account_type: 14 } }) },
+    device: 'a'.repeat(32), session: async options => {
+      request = options
+      return { completed: true, credential: { account_uid: '123456789', account_token: 'synthetic_combo_token', account_type: 14, device: options.device } }
+    },
   })
-  assert.equal(result.validated, true)
+  assert.equal(request.mode, 'bili_auth')
+  assert.equal(request.biliAccessKey, 'test_only_access_key_not_real')
+  assert.equal(result.openId, '123456789')
   assert.equal(result.accountType, 14)
-  assert.equal(request.url, BILI_PC_COMBO_LOGIN)
-  const body = JSON.parse(request.init.body)
-  assert.equal(body.app_id, 4)
-  assert.equal(body.channel_id, 14)
-  assert.equal(JSON.parse(body.data).access_key, 'test_only_access_key_not_real')
-  assert.match(body.device, /^[0-9a-f]{32}$/)
-  assert.match(body.sign, /^[0-9a-f]{64}$/)
   await assert.rejects(() => loginBiliPcGame('test_only_access_key_not_real', {
-    appKey: 'test_only_app_key_not_real_1234', fetchImpl: async () => response({ retcode: -103 }),
-  }), /未接受/)
+    device:'a'.repeat(32), session:async()=>({completed:false,code:'game_login_rejected',message:'授权未接受'}),
+  }), {code:'game_login_rejected'})
   await assert.rejects(() => loginBiliPcGame('test_only_access_key_not_real', {
-    appKey: '', fetchImpl: async () => response({ retcode: 0, data: {} }),
-  }), /配置未就绪/)
+    device:'a'.repeat(32), session:async()=>({completed:true,credential:{}}),
+  }), {code:'game_login_incomplete'})
 })
 
-test('private game worker config is absent-safe and never exposes token values', () => {
-  const config = readBiliPcGameConfig()
-  assert.equal(typeof config.uid, 'string')
-  assert.equal(typeof config.worker, 'string')
-  assert.equal(typeof config.python, 'string')
-  assert.equal(typeof enterBiliPcGame, 'function')
-  const encrypted = encryptBiliCredentialStore({ accessKey: 'test-only-access-key' }, 'test-only-storage-key')
-  assert.notEqual(encrypted.includes('test-only-access-key'), true)
-  assert.deepEqual(decryptBiliCredentialStore(encrypted, 'test-only-storage-key'), { accessKey: 'test-only-access-key' })
+test('API capability is checked before scanning and encrypted storage never exposes tokens', async () => {
+  assert.equal(await checkBiliPcApiReady({session:async()=>({biliApiVersion:1,configured:true})}),true)
+  for(const result of [{completed:false},{biliApiVersion:1,configured:false}]) {
+    await assert.rejects(()=>checkBiliPcApiReady({session:async()=>result}),{code:'bili_api_unavailable'})
+  }
+  const encrypted = encryptBiliCredentialStore({accessKey:'test-only-access-key'},'test-only-storage-key')
+  assert.equal(encrypted.includes('test-only-access-key'),false)
+  assert.deepEqual(decryptBiliCredentialStore(encrypted,'test-only-storage-key'),{accessKey:'test-only-access-key'})
 })
 
 test('QR is delivered in the triggering private chat or QQ group, but not channel contexts', () => {
@@ -159,10 +155,48 @@ test('B服扫码指令支持重新扫码并保留原有别名',()=>{
  assert.equal(parseBiliPcLoginCommand('#B服扫码登录 额外参数'),null)
 })
 
+// A test must never read or write the installed plugin's private configuration or store.
+async function isolatedLoginModule(root) {
+ const dir=path.join(root,'plugins/genshin/model')
+ await fs.mkdir(dir,{recursive:true})
+ await fs.writeFile(path.join(root,'package.json'),'{"type":"module"}')
+ for (const file of ['biliPcQrLogin.js','gameOperationQueue.js','biliSession.js','biliApiClient.js','biliQrEncoder.js']) {
+  await fs.copyFile(new URL('../model/'+file,import.meta.url),path.join(dir,file))
+ }
+ return pathToFileURL(path.join(dir,'biliPcQrLogin.js')).href
+}
+
+test('clean installation generates only local storage keys; cwd changes and legacy stores remain safe',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'bili-preflight-'))
+ t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const moduleUrl=await isolatedLoginModule(root)
+ const env={...process.env}
+ delete env.BILI_PC_APP_KEY
+ delete env.BILI_PC_STORAGE_KEY
+ const code=`import fs from 'node:fs'; import assert from 'node:assert/strict';
+ import {checkBiliPcLoginReady as check,saveBiliPcAccessKey as save} from ${JSON.stringify(moduleUrl)};
+ const file=new URL('../config/bili.pc.private.json',${JSON.stringify(moduleUrl)});
+ const store=new URL('bili.pc.credentials.enc',file),key=new URL('bili.pc.storage.key',file);
+ assert.equal(check(),true);assert.match(fs.readFileSync(key,'utf8'),/^[a-f0-9]{64}$/);
+ assert.equal(fs.existsSync(file),false);
+ save({selfId:'bot',userId:'openid'},'test-only-synthetic','500000099');
+ const before=fs.readFileSync(store);assert.equal(check(),true);
+ process.env.BILI_PC_STORAGE_KEY='test-wrong';
+ assert.throws(check,{code:'storage_unavailable'});assert.deepEqual(fs.readFileSync(store),before);
+ delete process.env.BILI_PC_STORAGE_KEY;
+ fs.unlinkSync(key);assert.throws(check,{code:'storage_key_missing'});assert.deepEqual(fs.readFileSync(store),before);
+ fs.writeFileSync(file,'{');assert.throws(check,{code:'config_invalid'});
+ fs.writeFileSync(file,String.fromCharCode(0xfeff)+JSON.stringify({storage_key:'test-storage-key'}));
+ fs.unlinkSync(store);assert.equal(check(),true);`
+ const run=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8',env})
+ assert.equal(run.status,0,run.stderr)
+})
+
 test('B服授权按 UID 隔离保存，兼容旧记录、子账号和统一余额队列',async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'bili-credential-store-'))
- const moduleUrl=pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../model/biliPcQrLogin.js')).href
+ const moduleUrl=await isolatedLoginModule(root)
  const code=`import fs from 'node:fs';import crypto from 'node:crypto';
+delete process.env.BILI_PC_STORAGE_KEY;
 import {saveBiliPcAccessKey,loadBiliPcAccessKey,clearBiliPcAccessKey,queryBiliPcBalance,encryptBiliCredentialStore,decryptBiliCredentialStore} from ${JSON.stringify(moduleUrl)};
 fs.mkdirSync('plugins/genshin/config',{recursive:true});
 fs.writeFileSync('plugins/genshin/config/bili.pc.private.json',JSON.stringify({storage_key:'test-storage-key',credential_store:'store.enc'}));

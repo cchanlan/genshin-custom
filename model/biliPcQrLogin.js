@@ -1,10 +1,11 @@
-import { createRequire } from 'node:module'
-import { createHmac, randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { runGameOperation } from './gameOperationQueue.js'
 import { withBiliSession } from './biliSession.js'
+import { runBiliApiSession } from './biliApiClient.js'
+import { loadBiliQrEncoder } from './biliQrEncoder.js'
 
 export const BILI_PC_GAME_ID = '4963'
 export const BILI_PC_QR_CREATE = 'https://wpg-api.biligame.com/api/pcg/qrcode/login/generate'
@@ -161,25 +162,40 @@ function writeCredentialStore(file, secret, store) {
   try { fs.chmodSync(file, 0o600) } catch {}
 }
 
+const configDir = fileURLToPath(new URL('../config/', import.meta.url))
+const privateFile = path.join(configDir, 'bili.pc.private.json')
+
 function privateConfig() {
   try {
-    const file = path.resolve('plugins/genshin/config/bili.pc.private.json')
-    const value = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return value && typeof value === 'object' ? value : {}
-  } catch { return {} }
+    const value = JSON.parse(fs.readFileSync(privateFile, 'utf8').replace(/^\uFEFF/, ''))
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+  }
+  throw new BiliPcQrError('config_invalid', 'B服登录配置无法读取，请联系管理员检查文件格式和读取权限。')
 }
 
-function credentialStorageKey() {
-  const config = privateConfig()
+function credentialStorageKey(config = privateConfig()) {
   const raw = String(process.env.BILI_PC_STORAGE_KEY || config.storage_key || '').trim()
-  if (!raw) throw new BiliPcQrError('storage_key_missing', 'B服授权保存配置未就绪，未保存二维码授权。')
-  return createHash('sha256').update(raw).digest()
+  if (raw) return createHash('sha256').update(raw).digest()
+  const keyFile = path.join(configDir, 'bili.pc.storage.key')
+  let local
+  try { local = fs.readFileSync(keyFile, 'utf8').trim() }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw new BiliPcQrError('storage_unavailable', '本机授权密钥无法读取，请联系管理员检查权限。')
+    if (fs.existsSync(credentialStoragePath(config))) throw new BiliPcQrError('storage_key_missing', '已有 B服授权的本机密钥缺失，请管理员恢复原密钥，未覆盖旧记录。')
+    fs.mkdirSync(configDir, { recursive: true })
+    try { fs.writeFileSync(keyFile, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' }) }
+    catch (error) { if (error.code !== 'EEXIST') throw new BiliPcQrError('storage_unavailable', '本机授权密钥无法保存，请联系管理员检查目录权限。') }
+    local = fs.readFileSync(keyFile, 'utf8').trim()
+  }
+  if (!/^[a-f0-9]{64}$/.test(local)) throw new BiliPcQrError('storage_key_invalid', '本机授权密钥文件异常，请管理员恢复原文件，未覆盖旧记录。')
+  return createHash('sha256').update(local).digest()
 }
 
-function credentialStoragePath() {
-  const config = privateConfig()
+function credentialStoragePath(config = privateConfig()) {
   const configured = String(config.credential_store || '').trim()
-  return path.resolve(configured || 'plugins/genshin/config/bili.pc.credentials.enc')
+  return configured ? path.resolve(configured) : path.join(configDir, 'bili.pc.credentials.enc')
 }
 
 export function encryptBiliCredentialStore(value, secret) {
@@ -282,98 +298,59 @@ export function clearBiliPcAccessKey(identity, { uid = '', accessKey = '' } = {}
   } catch {}
 }
 
-function readPrivateAppKey() {
-  const env = String(process.env.BILI_PC_APP_KEY || '').trim()
-  if (env) return env
-  try {
-    const file = path.resolve('plugins/genshin/config/bili.pc.private.json')
-    const value = JSON.parse(fs.readFileSync(file, 'utf8')).app_key
-    return typeof value === 'string' ? value.trim() : ''
-  } catch { return '' }
-}
-
 function validateAccessKey(accessKey) {
-  if (typeof accessKey !== 'string' || accessKey.length < 8 || accessKey.length > MAX_ACCESS_KEY_LENGTH || /[;\s]/.test(accessKey)) {
-    throw new BiliPcQrError('invalid_access_key', '官方扫码结果中没有有效的游戏渠道票。')
-  }
+  if (!validStoredAccessKey(accessKey)) throw new BiliPcQrError('invalid_access_key', '官方扫码结果中没有有效的游戏渠道票。')
 }
 
-/** Complete the official Bilibili channel-14 game login in memory; no token is persisted. */
-function readPrivateGameConfig() { return privateConfig() }
-
-export function readBiliPcGameConfig() {
-  const value = readPrivateGameConfig()
-  const uid = String(value.game_uid || '').trim()
-  const worker = String(value.game_worker || '').trim()
-  const python = String(value.game_python || '').trim()
-  return { uid: /^\d{8,12}$/.test(uid) ? uid : '', worker, python }
+export function checkBiliPcLoginReady() {
+  const config = privateConfig(), key = credentialStorageKey(config), file = credentialStoragePath(config)
+  try {
+    fs.accessSync(path.dirname(file), fs.constants.W_OK | fs.constants.X_OK)
+    try { decryptBiliCredentialStore(fs.readFileSync(file, 'utf8'), key) }
+    catch (error) { if (error.code !== 'ENOENT') throw error }
+  } catch { throw new BiliPcQrError('storage_unavailable', '本机 B服授权无法读写，请管理员检查存储权限和原密钥。已有记录未改动。') }
+  return true
 }
 
-export async function loginBiliPcGame(accessKey, { fetchImpl = globalThis.fetch, signal,
-  appKey = readPrivateAppKey(), device = String(privateConfig().game_device || randomBytes(16).toString('hex')), timeoutMs = 15000 } = {}) {
+export async function checkBiliPcApiReady({ session = runBiliApiSession, signal } = {}) {
+  const result = await session({ mode: 'bili_info', signal })
+  if (result?.code === 'cancelled') throw apiFailure(result, 'cancelled')
+  if (result?.biliApiVersion !== 1 || !result.configured) throw new BiliPcQrError('bili_api_unavailable', result?.message || '游戏 API 尚未提供 B服登录服务，请管理员更新 API 后再试。')
+  return true
+}
+
+function apiFailure(result, fallback) {
+  const codes = new Set(['game_login_rejected','game_exchange_rejected','invalid_access_key','game_uid_mismatch','game_uid_missing','cancelled'])
+  return new BiliPcQrError(codes.has(result?.code) ? result.code : fallback,
+    typeof result?.message === 'string' ? result.message : 'B服游戏 API 连接未完成，请稍后重试。')
+}
+
+export async function loginBiliPcGame(accessKey, { session = runBiliApiSession, signal, device } = {}) {
   validateAccessKey(accessKey)
-  if (typeof appKey !== 'string' || appKey.length < 16 || appKey.length > 256 || /[;\s]/.test(appKey)) {
-    throw new BiliPcQrError('app_key_missing', 'B服游戏登录配置未就绪，二维码已确认但未建立游戏会话。')
-  }
+  if (!device) device = String(privateConfig().game_device || '')
+  if (!device) device = createHash('sha256').update('bili-pc-device:').update(credentialStorageKey()).update(accessKey).digest('hex').slice(0,32)
   if (!/^[0-9a-f]{32,128}$/i.test(device)) throw new BiliPcQrError('invalid_device', '游戏登录设备参数无效，未建立会话。')
-  const data = JSON.stringify({ access_key: accessKey })
-  const body = { app_id: 4, channel_id: 14, data, device }
-  const signText = Object.keys(body).sort().map(key => `${key}=${body[key]}`).join('&')
-  body.sign = createHmac('sha256', appKey).update(signText).digest('hex')
-  const response = await fetchWithTimeout(fetchImpl, BILI_PC_COMBO_LOGIN, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json', Accept: 'application/json',
-      'User-Agent': 'UnityPlayer/2017.4.30f1 (UnityWebRequest/1.0, libcurl/7.51.0-DEV)',
-      'x-rpc-client_type': '3', 'x-rpc-device_id': device,
-    },
-    body: JSON.stringify(body),
-  }, signal, timeoutMs)
-  if (response?.retcode !== 0 || !response?.data || typeof response.data !== 'object') {
-    const code = safeCode(response?.retcode)
-    throw new BiliPcQrError('game_login_rejected', code != null ? `米哈游 B服游戏登录未接受本次授权（代码 ${code}）。` : '米哈游 B服游戏登录未接受本次授权。')
+  const result = await session({ mode: 'bili_auth', biliAccessKey: accessKey, device, signal })
+  const c = result?.credential
+  if (!result?.completed) throw apiFailure(result, 'game_login_failed')
+  if (!c || !/^\d{6,20}$/.test(String(c.account_uid)) || typeof c.account_token !== 'string' || c.account_token.length < 16 || c.account_token.length > MAX_ACCESS_KEY_LENGTH || /[;\s]/.test(c.account_token) || c.account_type !== 14 || c.device !== device) {
+    throw new BiliPcQrError('game_login_incomplete', 'B服游戏 API 返回不完整，未保存游戏会话。')
   }
-  const result = response.data
-  if (typeof result.combo_token !== 'string' || result.combo_token.length < 16 ||
-      typeof result.open_id !== 'string' || !result.open_id || !Number.isInteger(result.account_type)) {
-    throw new BiliPcQrError('game_login_incomplete', '米哈游 B服游戏登录返回不完整，未保存游戏会话。')
-  }
-  return { validated: true, accountType: result.account_type, openId: result.open_id, comboToken: result.combo_token, device }
+  return { validated: true, accountType: c.account_type, openId: c.account_uid, comboToken: c.account_token, device }
 }
 
-export async function enterBiliPcGame({ accountUid, accountToken, accountType, device, uid: expectedUid, discoverUid = false, signal, timeoutMs = 120000 } = {}) {
-  const config = readBiliPcGameConfig()
-  const targetUid = String(expectedUid || config.uid || '').trim()
-  if ((!discoverUid && !/^\d{8,12}$/.test(targetUid)) || !config.worker || !config.python) {
-    throw new BiliPcQrError('game_worker_missing', 'B服游戏登录配置未就绪，二维码授权已保存，但尚未建立游戏会话。')
-  }
-  if (typeof accountUid !== 'string' || !/^\d{6,20}$/.test(accountUid) || typeof accountToken !== 'string' || accountToken.length < 16 || !Number.isInteger(accountType) || !/^[0-9a-f]{32,128}$/i.test(device)) {
+export async function enterBiliPcGame({ accountUid, accountToken, accountType, device, uid: expectedUid, discoverUid = false, signal, session = runBiliApiSession } = {}) {
+  const uid = String(expectedUid || '').trim()
+  if ((!discoverUid && !/^\d{8,12}$/.test(uid)) || !/^\d{6,20}$/.test(String(accountUid)) || typeof accountToken !== 'string' || accountToken.length < 16 || accountToken.length > MAX_ACCESS_KEY_LENGTH || /[;\s]/.test(accountToken) || accountType !== 14 || !/^[0-9a-f]{32,128}$/i.test(device)) {
     throw new BiliPcQrError('game_credentials_invalid', 'B服游戏会话材料不完整，未发起进服。')
   }
-  return await new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new BiliPcQrError('cancelled', '已取消本次进服测试。'))
-    const child = spawn(config.python, [config.worker], { cwd: path.dirname(config.worker), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
-    let output = ''; let settled = false
-    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); try { child.kill('SIGKILL') } catch {} ; error ? reject(error) : resolve(value) }
-    const abort = () => { try { child.kill('SIGKILL') } catch {}; finish(new BiliPcQrError('cancelled', '已取消本次进服测试。')) }
-    signal?.addEventListener('abort', abort, { once: true })
-    const timer = setTimeout(() => finish(new BiliPcQrError('game_worker_timeout', '游戏进服测试超时，已停止本次连接。')), timeoutMs)
-    child.stdout.on('data', chunk => { output += chunk.toString('utf8'); if (Buffer.byteLength(output) > 1024 * 1024) finish(new BiliPcQrError('game_worker_output', '游戏进服返回异常，已停止。')) })
-    child.stderr.on('data', () => {})
-    child.on('error', () => finish(new BiliPcQrError('game_worker_unavailable', '游戏进服服务暂不可用，未完成登录。')))
-    child.on('close', () => {
-      if (settled) return
-      try {
-        const raw = JSON.parse(output)
-        const report = { completed: raw.completed === true, uid: String(raw.uid || ''), login_succeeded: raw.login_response?.retcode_field1 === 0, failed_stage: typeof raw.failed_stage === 'string' ? raw.failed_stage : '', failure_code: typeof raw.failure_code === 'string' ? raw.failure_code : '', token_retcode: Number.isSafeInteger(raw.GetPlayerToken_retcode) ? raw.GetPlayerToken_retcode : undefined, balances: raw.balances && typeof raw.balances === 'object' ? raw.balances : undefined, player_login: raw.login_response && typeof raw.login_response === 'object' ? raw.login_response : undefined }
-        if (!report.completed && !report.login_succeeded) return finish(new BiliPcQrError('game_login_failed', `B服游戏进服未完成（阶段 ${report.failed_stage || 'unknown'}${report.failure_code ? `，${report.failure_code}` : ''}${report.token_retcode !== undefined ? `，retcode ${report.token_retcode}` : ''}）。`))
-        if (!/^\d{8,12}$/.test(report.uid)) return finish(new BiliPcQrError('game_uid_missing', 'B服游戏服未返回可确认的原神 UID，未写入 #uid。'))
-        if (!discoverUid && report.uid !== targetUid) return finish(new BiliPcQrError('game_uid_mismatch', 'B服游戏服返回 UID 与当前绑定不一致，未写入 #uid。'))
-        finish(null, report)
-      } catch { finish(new BiliPcQrError('game_worker_invalid', '游戏进服返回格式异常，未标记成功。')) }
-    })
-    child.stdin.end(JSON.stringify({ uid: discoverUid ? 0 : Number(targetUid), discover_uid: discoverUid === true, credential: { account_uid: accountUid, account_token: accountToken, account_type: accountType, device } }))
-  })
+  const result = await session({ mode: 'bili_login', uid: discoverUid ? '0' : uid, owner: accountUid,
+    discoverUid, signal, biliCredential: { account_uid: accountUid, account_token: accountToken, account_type: accountType, device } })
+  if (!result?.completed) throw apiFailure(result, 'game_login_failed')
+  if (result.login_succeeded !== true) throw new BiliPcQrError('game_login_incomplete', 'B服游戏服尚未确认登录成功，未写入 #uid。')
+  if (!/^\d{8,12}$/.test(String(result.uid))) throw new BiliPcQrError('game_uid_missing', 'B服游戏服未返回可确认的原神 UID，未写入 #uid。')
+  if (!discoverUid && String(result.uid) !== uid) throw new BiliPcQrError('game_uid_mismatch', 'B服授权与当前绑定 UID 不一致，未写入 #uid。')
+  return { ...result, uid: String(result.uid), login_succeeded: true }
 }
 
 export function parseBiliPcLoginCommand(message) {
@@ -429,11 +406,8 @@ export async function queryBiliPcBalance(event, { forceRefresh = false, uid: req
 }
 
 function qrModule() {
-  try { return createRequire(import.meta.url)('qrcode') } catch {}
-  // Reuse the QR encoder already installed for the existing official miHoYo QR flow.
-  // Resolution is anchored to the sibling plugin, not an absolute machine path.
-  try { return createRequire(new URL('../../xiaoyao-cvs-plugin/apps/qrLogin.js', import.meta.url))('qrcode') } catch {}
-  throw new BiliPcQrError('qr_dependency_missing', '二维码组件不可用，请管理员检查已安装的扫码依赖。')
+  try { return loadBiliQrEncoder() } catch {}
+  throw new BiliPcQrError('qr_dependency_missing', '二维码组件不可用，请管理员在机器人根目录执行 pnpm add qrcode -w 后重启。')
 }
 
 export async function createBiliPcQrImage(url, { QRCode = qrModule(), width = 420 } = {}) {
