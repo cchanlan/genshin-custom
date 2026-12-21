@@ -213,13 +213,16 @@ export function decryptBiliCredentialStore(serialized, secret) {
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(data.ciphertext, 'base64')), decipher.final()]).toString('utf8'))
 }
 
-export function loadBiliPcAccessKey(identity, { uid = '' } = {}) {
+export function loadBiliPcAccessKey(identity, { uid = '', includePending = false } = {}) {
   try {
     const file = credentialStoragePath()
     const store = decryptBiliCredentialStore(fs.readFileSync(file, 'utf8'), credentialStorageKey())
     const records = credentialIdentityKeys(identity).map(key => normalizeCredentialRecord(store?.[key]))
     const wanted = credentialUid(uid)
     const output = record => ({ accessKey: record.accessKey, savedAt: Number(record.savedAt) || 0, gameUid: String(record.gameUid || '') })
+    // Only the explicit login entry may resume unbound authorization. UID-bound
+    // balance/routine callers must never use it as credentials for another UID.
+    if (includePending) for (const record of records) if (record.pending) return output(record.pending)
     if (wanted) {
       for (const record of records) if (record.accounts[wanted]) return output(record.accounts[wanted])
       for (const record of records) if (record.unassigned.length === 1) return output(record.unassigned[0])

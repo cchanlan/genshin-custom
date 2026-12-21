@@ -37,7 +37,7 @@ async function runGameEntry(app, event, accessKey, saved = false, expectedUid = 
   try { saveBiliPcAccessKey(identity, accessKey, entered.uid) } catch { persisted = false }
   const registered = await registerScannedUid(event, entered.uid)
   const b = entered.balances || {}
-  await textOnly(app, `原神 B服已完成游戏服登录，PlayerLogin 成功。\nUID ${entered.uid}${registered ? ' 已加入当前账号 #uid 列表并切为当前UID' : '；未能自动写入 #uid，请联系管理员核查。'}。\n只读进服测试：原石 ${Number.isSafeInteger(b.primogems) ? b.primogems : '未返回'}，摩拉 ${Number.isSafeInteger(b.mora) ? b.mora : '未返回'}。游戏 token 未回传 QQ、未落盘。${persisted ? '' : '\n本机授权记录保存失败，请稍后重新完成 B服扫码登录。'}`)
+  await textOnly(app, `原神 B服已完成游戏服登录。\nUID ${entered.uid}${registered ? ' 已加入当前账号 #uid 列表并切为当前UID' : '；未能自动写入 #uid，请联系管理员核查。'}。\n只读进服测试：原石 ${Number.isSafeInteger(b.primogems) ? b.primogems : '未返回'}，摩拉 ${Number.isSafeInteger(b.mora) ? b.mora : '未返回'}。游戏 token 未回传 QQ、未落盘。${persisted ? '' : '\n本机授权记录保存失败，请稍后重新完成 B服扫码登录。'}`)
 }
 
 export class biliPcLogin extends plugin {
@@ -81,7 +81,7 @@ export class biliPcLogin extends plugin {
       try { currentUid = String((await NoteUser.create(event)).getUid('gs') || '') } catch {}
       const identity = { selfId: event.self_id ?? event.bot?.uin ?? event.bot?.self_id, userId: event.user_id }
       if (!command.force) {
-        const saved = loadBiliPcAccessKey(identity, currentUid ? { uid: currentUid } : {})
+        const saved = loadBiliPcAccessKey(identity, { uid: currentUid, includePending: true })
         if (saved?.accessKey) {
           try { await runGameEntry(this, event, saved.accessKey, true, saved.gameUid, controller.signal); return true }
           catch (error) {

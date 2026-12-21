@@ -224,3 +224,38 @@ console.log(JSON.stringify({one:one.accessKey,two:two.accessKey,missing,sub:sub.
   assert.deepEqual(result,{one:'test_access_key_one',two:'test_access_key_two',missing:null,sub:'test_access_key_sub',firstCleared:null,secondStill:'test_access_key_two',legacyBefore:'legacy_access_key',legacyAfter:'legacy_access_key',queued:'gs:2606138772:507903604',balance:true})
  } finally { await fs.rm(root,{recursive:true,force:true}) }
 })
+
+
+test('confirmed but unbound authorization resumes only through login, never through another UID balance/routine',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'bili-pending-resume-'))
+ t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const moduleUrl=await isolatedLoginModule(root)
+ const env={...process.env};delete env.BILI_PC_STORAGE_KEY;delete env.BILI_PC_APP_KEY
+ const code=`import fs from 'node:fs';import assert from 'node:assert/strict';
+ import {checkBiliPcLoginReady,saveBiliPcAccessKey as save,loadBiliPcAccessKey as load,clearBiliPcAccessKey as clear,loadBiliPcGameCredential,queryBiliPcBalance} from ${JSON.stringify(moduleUrl)};
+ checkBiliPcLoginReady();
+ const who={selfId:'bot:mine',userId:'openid-mine'};
+ save(who,'synthetic_pending_one');
+ assert.equal(load(who),null);assert.equal(load(who,{uid:'500000011'}),null);
+ assert.equal(load(who,{includePending:true}).accessKey,'synthetic_pending_one');
+ assert.equal(load(who,{uid:'500000011',includePending:true}).gameUid,'');
+ assert.equal(load({selfId:'bot:other',userId:who.userId},{includePending:true}),null);
+ assert.equal(load({selfId:who.selfId,userId:'openid-other'},{includePending:true}),null);
+ await assert.rejects(()=>loadBiliPcGameCredential({...who,uid:'500000011'}),{code:'bili_access_missing'});
+ const balance=await queryBiliPcBalance({self_id:who.selfId,user_id:who.userId},{uid:'500000011',login:()=>assert.fail('pending authorization must not enter UID-bound operations')});
+ assert.equal(balance.available,false);
+ save(who,'synthetic_bound_one','500000011');save(who,'synthetic_pending_two');
+ assert.equal(load(who,{uid:'500000011'}).accessKey,'synthetic_bound_one');
+ const file=new URL('../config/bili.pc.credentials.enc',${JSON.stringify(moduleUrl)}),before=fs.readFileSync(file);
+ const resumed=load(who,{uid:'500000011',includePending:true});
+ assert.equal(resumed.accessKey,'synthetic_pending_two');assert.equal(resumed.gameUid,'');
+ assert.deepEqual(fs.readFileSync(file),before);
+ clear(who,{uid:'500000011',accessKey:'synthetic_pending_two'});
+ assert.equal(load(who,{uid:'500000011',includePending:true}).accessKey,'synthetic_bound_one');
+ save(who,'synthetic_pending_three');save(who,'synthetic_pending_three','500000022');
+ assert.equal(load(who,{includePending:true}).gameUid,'500000022');
+ assert.equal(load(who,{uid:'500000011'}).accessKey,'synthetic_bound_one');
+ assert.equal(load(who,{uid:'500000022'}).accessKey,'synthetic_pending_three');`
+ const run=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8',env})
+ assert.equal(run.status,0,run.stderr)
+})
