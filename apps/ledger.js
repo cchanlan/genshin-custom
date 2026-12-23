@@ -55,7 +55,7 @@ export class ledger extends plugin {
     let file = ["./data/NoteData", "./data/SR_NoteData"]
     for (let i of file) {
       if (!fs.existsSync(i)) {
-        fs.mkdirSync(i)
+        fs.mkdirSync(i, { recursive: true })
       }
     }
   }

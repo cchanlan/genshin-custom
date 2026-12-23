@@ -406,12 +406,12 @@ export default class GachaLog extends base {
 
   creatFile() {
     if (!fs.existsSync(this.path)) {
-      fs.mkdirSync(this.path)
+      fs.mkdirSync(this.path, { recursive: true })
     }
     if (!this.uid) return
     let file = `${this.path}${this.uid}/`
     if (!fs.existsSync(file)) {
-      fs.mkdirSync(file)
+      fs.mkdirSync(file, { recursive: true })
     }
   }
 

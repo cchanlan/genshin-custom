@@ -6,7 +6,7 @@ import fs from "fs"
 import base from "./base.js"
 
 if (!fs.existsSync("./data/payLog/")) {
-  fs.mkdirSync("./data/payLog/")
+  fs.mkdirSync("./data/payLog/", { recursive: true })
 }
 
 export class PayData {

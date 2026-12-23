@@ -202,7 +202,7 @@ class GsCfg {
 
   cpCfg(app, name) {
     if (!fs.existsSync("./plugins/genshin/config")) {
-      fs.mkdirSync("./plugins/genshin/config")
+      fs.mkdirSync("./plugins/genshin/config", { recursive: true })
     }
 
     let set = `./plugins/genshin/config/${app}.${name}.yaml`

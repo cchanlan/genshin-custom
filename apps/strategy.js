@@ -70,13 +70,13 @@ export class strategy extends plugin {
   /** 初始化创建配置文件 */
   async init() {
     if (!fs.existsSync(this.path)) {
-      fs.mkdirSync(this.path)
+      fs.mkdirSync(this.path, { recursive: true })
     }
     /** 初始化子目录 */
     for (let subId of [1, 2, 3, 4, 5, 6, 7]) {
       let path = this.path + "/" + subId
       if (!fs.existsSync(path)) {
-        fs.mkdirSync(path)
+        fs.mkdirSync(path, { recursive: true })
       }
     }
   }
