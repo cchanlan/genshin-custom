@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="stylesheet" href="{{_res_path}}html/genshinDomain/index.css"></head><body>
+<main id="container" class="domain-guide">
+ <section class="hero">
+  <div class="orbit"></div><div class="orbit-inner"></div>
+  <img class="character" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+  <header><span>GENSHIN IMPACT <i>✦</i> 秘境副本</span></header>
+  <div class="hero-copy">
+   <h1>{{title}}</h1>
+   <div class="title-rule"><i></i><span>✧</span></div>
+  </div>
+ </section>
+
+
+ <section class="domains">
+ {{each domains domain}}
+  <article class="domain-card {{domain.tone}}">
+   <div class="card-head">
+    <span class="card-number">{{domain.number}}</span>
+    <div class="domain-title"><h3>{{domain.name}}</h3><p>{{domain.region}}</p></div>
+    </div>
+   <div class="sets">
+    {{each domain.sets artifactSet}}
+    <div class="set-row">
+     <div class="set-title"><strong>{{artifactSet.name}}</strong></div>
+     <div class="slots">
+      {{each artifactSet.icons icon}}
+      <div class="slot">
+       <span class="slot-frame"><img src="{{_res_path}}{{icon.src}}" alt="{{artifactSet.name}}"></span>
+      </div>
+      {{/each}}
+     </div>
+    </div>
+    {{/each}}
+   </div>
+  </article>
+ {{/each}}
+ </section>
+
+</main></body></html>

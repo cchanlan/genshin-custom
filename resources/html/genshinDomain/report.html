@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="stylesheet" href="{{_res_path}}html/genshinDomain/report.css"></head><body>
+<main id="container" class="drop-report">
+ <section class="hero">
+  <div class="constellation"><span>✧</span><i></i><b>✦</b><em>✧</em></div>
+  <img class="character" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+  <header><span>GENSHIN IMPACT <b>✦</b> 秘境领取</span><span>UID {{uid}}</span></header>
+  <div class="hero-copy">
+   <h1>{{title}}</h1>
+   <p>本次刷取结果</p>
+   </div>
+ </section>
+
+ <section class="content">
+  <div class="summary-grid">
+   <div class="summary-card violet"><span>消耗浓缩树脂</span><strong>×{{condensed}}</strong></div>
+   <div class="summary-card gold"><span>五星圣遗物</span><strong>{{total}}<small>件</small></strong></div>
+  </div>
+
+  <div class="section-title"><h2>套装分布</h2></div>
+  <div class="set-overview">
+   {{each summary summaryItem}}
+   <article class="set-card {{summaryItem.tone}}">
+    <div class="set-icon"><img src="{{_res_path}}{{summaryItem.icon}}" alt="{{summaryItem.name}}"></div>
+    <div class="set-copy">
+     <div class="set-name"><strong>{{summaryItem.name}}</strong><span>{{summaryItem.count}} 件</span></div>
+     <div class="bar"><i style="width:{{summaryItem.percentage}}%"></i></div>
+     <small>{{summaryItem.percentage}}% · 五星 {{summaryItem.count}} 件</small>
+    </div>
+   </article>
+   {{/each}}
+  </div>
+
+  {{each byRun run}}
+  <section class="run">
+   <div class="run-heading"><h2>第 {{run.number}} 次</h2><span>{{run.count}} 件五星</span><i></i></div>
+   <div class="artifacts">
+    {{each run.items item}}
+    <article class="artifact-card {{item.tone}}">
+     <div class="artifact-head">
+      <div class="artifact-icon"><img src="{{_res_path}}{{item.icon}}" alt="{{item.slot}}"></div>
+      <div class="artifact-title">
+       <div class="slot-line"><span class="slot-chip">{{item.slot}}</span><span class="stars">★★★★★</span></div>
+       <h3>{{item.name}}</h3>
+       <p>{{item.setName}}</p>
+      </div>
+     </div>
+     <div class="main-stat"><span>主词条</span><strong>{{item.main.prop}} <b>{{item.main.text}}</b></strong></div>
+     <div class="substats">
+      {{each item.substats sub}}
+      {{if sub.empty}}<div class="sub empty"><i></i><span>&nbsp;</span><b></b></div>
+      {{else}}<div class="sub {{sub.className}}"><i></i><span>{{sub.prop}}</span><b>{{sub.text}}</b></div>{{/if}}
+      {{/each}}
+     </div>
+    </article>
+    {{/each}}
+   </div>
+  </section>
+  {{/each}}
+
+ </section>
+</main></body></html>

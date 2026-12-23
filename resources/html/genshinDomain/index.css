@@ -1,0 +1,46 @@
+@font-face{font-family:HY;src:url('../../font/HYWenHei-55W.ttf')}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:HY,'Microsoft YaHei',sans-serif;background:#f9fbff;color:#425b7c}
+.domain-guide{width:428px;background:#fff;overflow:hidden}
+.hero{height:180px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 0 0,#f2edfd,transparent 62%),radial-gradient(ellipse at 90% 35%,#e1f0ff,transparent 68%),#f8fbff}
+.hero:after{content:'';position:absolute;left:0;right:0;bottom:0;height:42px;background:linear-gradient(transparent,#fff);z-index:2}
+header{display:flex;justify-content:space-between;padding:17px 16px;color:#8095b7;font-size:8px;letter-spacing:1.2px;position:relative;z-index:3}
+header i{font-style:normal;color:#baa2d2;margin:0 7px}
+header>span:last-child:not(:first-child){padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.76);box-shadow:0 2px 8px rgba(99,123,162,.08);color:#7288ad;letter-spacing:1.2px}
+.character{position:absolute;right:-150px;top:2px;width:480px;height:192px;object-fit:contain;mask-image:linear-gradient(90deg,transparent 16%,#000 36%),linear-gradient(transparent,#000 12%,#000 62%,transparent 86%);mask-composite:intersect}
+.hero-copy{position:relative;z-index:3;margin:4px 0 0 20px;width:310px}
+h1{font-size:30px;font-weight:normal;letter-spacing:2.5px;color:#496c9d;margin:12px 0 8px}
+.title-rule{display:flex;align-items:center;gap:9px;color:#baacd2}
+.title-rule i{width:35px;height:2px;background:#c6b7db}
+.title-rule span{font-size:15px}
+.orbit{position:absolute;right:30px;top:28px;width:120px;height:120px;border:1px solid #e1e5f3;border-radius:50%}
+.orbit-inner{position:absolute;right:44px;top:42px;width:90px;height:90px;border:1px dashed #e7e0f2;border-radius:50%}
+.domains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 8px 8px}
+.domain-card{position:relative;width:100%;padding:6px 7px 5px;border-radius:12px;background:linear-gradient(145deg,#f4f8fe,#f8faff);border:1px solid #e6eef8;overflow:hidden}
+.domain-card:before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#b7d0ee,#d9c9e9,transparent)}
+.domain-card.violet{background:linear-gradient(145deg,#f8f5fc,#f6f8fd);border-color:#ebe5f3}
+.domain-card.violet:before{background:linear-gradient(90deg,#cbb9df,#d9cce8,transparent)}
+.domain-card.gold{background:linear-gradient(145deg,#fcf9f2,#f5f8fd);border-color:#f0e8db}
+.domain-card.gold:before{background:linear-gradient(90deg,#d9c398,#e8d9bd,transparent)}
+.card-head{display:flex;align-items:center;min-height:25px;padding-bottom:3px;margin-bottom:2px;border-bottom:1px solid rgba(222,231,242,.8)}
+.card-number{width:22px;flex:none;font:13px Georgia,serif;color:#bccae0;padding-top:1px}
+.violet .card-number{color:#cbbcdb}.gold .card-number{color:#d2c09f}
+.domain-title{min-width:0}
+.domain-title h3{font-size:15px;line-height:1.2;font-weight:normal;letter-spacing:1.1px;color:#58779f}
+.violet .domain-title h3{color:#83729f}.gold .domain-title h3{color:#a38758}
+.domain-title p{font-size:7.5px;line-height:1.4;color:#9ca9bc;margin-top:2px;letter-spacing:.4px}
+.sets{display:flex;flex-direction:column}
+.set-row{display:flex;align-items:center;gap:5px;min-height:30px}
+.set-row+.set-row{margin-top:1px;padding-top:2px;border-top:1px dashed #e3eaf4}
+.set-title{order:2;display:flex;align-items:center;min-width:0;flex:1}
+.set-title strong{font-size:10.5px;line-height:1.25;font-weight:normal;letter-spacing:.2px;color:#5d789e}
+.violet .set-title strong{color:#7e7197}.gold .set-title strong{color:#967f59}
+.slots{order:1;display:flex;flex:none}
+.slot{width:28px;text-align:center;flex:none}
+.slot-frame{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:rgba(255,255,255,.8);border:1px solid #e0e9f4;box-shadow:0 3px 8px rgba(88,118,154,.08)}
+.violet .slot-frame{border-color:#e9dff2;box-shadow:0 3px 8px rgba(123,102,147,.07)}
+.gold .slot-frame{border-color:#eee3d1;box-shadow:0 3px 8px rgba(151,127,84,.07)}
+.slot img{width:26px;height:26px;object-fit:contain;display:block}
+
+/* 2x rasterization keeps Chinese text, artifact icons and thin borders crisp in chat. */
+.domain-guide{zoom:2}
