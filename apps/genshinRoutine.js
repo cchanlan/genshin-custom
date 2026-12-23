@@ -12,13 +12,13 @@ import {routineReport} from '../model/genshinRoutineReport.js'
 export class genshinRoutine extends plugin {
  constructor(){
   super({name:'原神一条龙',dsc:'原神日常与自动一条龙',event:'message',priority:299,rule:[{reg:routineRule,fnc:'routine'}]})
-  this.scheduler=createRoutineScheduler({resolveIdentity:sub=>this.identity({user_id:sub.senderId,self_id:sub.selfId}),
+  this.scheduler=createRoutineScheduler({resolveIdentity:sub=>this.identity({user_id:sub.senderId,self_id:sub.selfId},sub.uid),
    run:(identity,options)=>runGenshinRoutine(identity,{...options,onStart:recovering=>this.sendTo(options.subscription,this.warning(recovering)),onQueued:position=>this.sendTo(options.subscription,'自动一条龙已加入游戏操作队列，当前排第 '+position+' 位。')}),
    sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}
  }
  warning(recovering){return recovering?'正在核查上次一条龙的未确认请求；核实前不重复操作。新的独立指令不等待本次核查，会重新检查当前状态。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n完整流程预计约2～3分钟，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
- async identity(e){try{return routineIdentity(await NoteUser.create(e),e)}catch{return {message:'账号读取失败，请稍后重试。'}}}
+ async identity(e,uid){try{return routineIdentity(await NoteUser.create(e),e,uid)}catch{return {message:'账号读取失败，请稍后重试。'}}}
  async sendTo(sub,message){
   const bot=Bot[sub.selfId] || (String(Bot.uin||Bot.self_id||'')===String(sub.selfId)?Bot:null)
   if(!bot)return false

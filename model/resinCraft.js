@@ -8,9 +8,9 @@ export function parseCraftCount(message) {
   const match = /^#合成体力\s*(?:\+\s*)?([1-5])$/.exec(text)
   return match ? Number(match[1]) : null
 }
-export function craftIdentity(user, e) {
+export function craftIdentity(user, e, selectedUid = '') {
   if (isOtherUserMention(e)) return { message: '合成体力仅支持当前绑定的本人账号，不能替他人合成。' }
-  const uid = String(user.getUid('gs') || '')
+  const uid = String(selectedUid || user.getUid('gs') || '')
   if (!uid) return { message: '请先发送 #绑定uid你的原神UID 绑定账号，或私聊机器人发送 #扫码登录。' }
   const binding = user.getUidData(uid, 'gs')
   const channel = resolveGenshinBindingChannel(binding)

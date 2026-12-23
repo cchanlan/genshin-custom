@@ -30,6 +30,11 @@ test('missing own binding cannot start routine',()=>{
  const user={getUid:()=>''};assert.match(routineIdentity(user,{user_id:'42'}).message,/#绑定uid.*#扫码登录/)
  assert.match(routineIdentity(user,{user_id:'42',at:'43'}).message,/不能替他人/)
 })
+test('scheduled identity uses stored UID when current selection is another UID',()=>{
+ const current='100000002',multi={qq:'42',getUid:()=>current,getUidData:id=>String(id)===identity.uid?{type:'ck',ltuid:'7'}:{type:'ck',ltuid:'8'},mysUsers:{7:{ltuid:7,ck:'ltuid:7;',getUids:()=>[identity.uid]},8:{ltuid:8,ck:'ltuid=8;',getUids:()=>[current]}}}
+ const resolved=routineIdentity(multi,{user_id:'42'},identity.uid);assert.equal(resolved.uid,identity.uid);assert.equal(resolved.owner,'7')
+ assert.equal(routineIdentity(multi,{user_id:'42'}).uid,current)
+})
 test('eight steps ordered, same lock, five second gaps, no credential persistence',async()=>{
  const f=fixture();const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance']);assert.deepEqual(f.waits,[5000,5000,5000,5000,5000,5000,5000]);assert.ok(f.calls.every(x=>x.options.actionToken===f.calls[0].options.actionToken));assert.equal(f.calls[0].options.count,3);assert.equal(f.calls[2].options.claimOnly,true);assert.equal(f.queue.state.active.size,0);assert.ok(!JSON.stringify(f.record).includes('PRIVATE'));assert.ok(!JSON.stringify(f.record).includes('DEVICE'))
 })

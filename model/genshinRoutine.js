@@ -19,8 +19,8 @@ export function parseRoutineCommand(message) {
  if (match[1] === '开启' && minutes >= 228 && minutes < 240) return { action: 'invalid', message: '03:48至03:59临近每日04:00重置，请选择其他时间。' }
  return { action: match[1] === '开启' ? 'enable' : 'disable', time: String(time[1]).padStart(2,'0')+':'+time[2] }
 }
-export function routineIdentity(user,e) {
- const identity=craftIdentity(user,e)
+export function routineIdentity(user,e,selectedUid='') {
+ const identity=craftIdentity(user,e,selectedUid)
  return identity.message ? {message:identity.message.replaceAll('合成体力','原神一条龙').replaceAll('不能替他人合成','不能替他人执行一条龙')} : identity
 }
 export function gameDay(now=Date.now()) { return new Date(now+4*3600000).toISOString().slice(0,10) }
