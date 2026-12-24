@@ -7,6 +7,7 @@ import { readGameCredentials, isLoginUserId } from './gameCredentials.js'
 import { craftResin } from './resinCraftClient.js'
 import { runExpedition } from './expeditionClient.js'
 import { runDailyCommission } from './dailyCommissionClient.js'
+import { runDomainRoutine } from './domainRoutineClient.js'
 import { getBalanceConfig } from './balanceConfig.js'
 import { runBalanceSession } from './balanceTransport.js'
 import { gameDay, untilReset, stepComplete, stepText, stepNames } from './genshinRoutine.js'
@@ -14,10 +15,12 @@ import { routineStore } from './genshinRoutineStore.js'
 import { runGameOperation } from './gameOperationQueue.js'
 import { loadBiliPcGameCredential } from './biliPcQrLogin.js'
 import { acquireBiliSession } from './biliSession.js'
+import { MISSING_TOKEN_MESSAGE, loadToken } from './apiTokenStore.js'
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const dailyKeys=['craft','expedition','daily','battlepass']
 const realmKeys=['realmCoin','realmFetter','realmResin']
-const keys=[...dailyKeys,...realmKeys,'balance']
+const baseKeys=[...dailyKeys,...realmKeys,'balance']
+const allKeys=[...dailyKeys,'domain',...realmKeys,'balance']
 function routineLog(event,identity,fields={}) {
  try {
   const account=crypto.createHash('sha256').update(String(identity?.owner||'')+':'+String(identity?.uid||'')).digest('hex').slice(0,12)
@@ -26,13 +29,14 @@ function routineLog(event,identity,fields={}) {
 }
 function routineLogResult(result={}) {
  const out={}
- for(const key of ['status','completed','count','crafted','claimed','redispatched','stages','bonus','purchased','mutationRequests','retcode','reason','day','week','primary_store_snapshot_seen','recipeUnlocked'])if(result[key]!==undefined)out[key]=result[key]
+ for(const key of ['status','completed','count','crafted','claimed','redispatched','stages','bonus','purchased','mutationRequests','retcode','reason','day','week','primary_store_snapshot_seen','recipeUnlocked','domainOrder','dungeonId','runs','clears','claims','condensed_resin_used','five_star_total'])if(result[key]!==undefined)out[key]=result[key]
  if(result.balances)out.balanceSnapshot=true
  if(typeof result.proof==='string')out.proof=result.proof
  if(result.message)out.message=String(result.message).slice(0,160)
  return out
 }
-export async function checkRoutineCredentials(identity) {
+export async function checkRoutineCredentials(identity, domain=false) {
+ if(!String(identity?.selfId||'').trim() || !loadToken(identity.selfId)) return MISSING_TOKEN_MESSAGE
  if(!isLoginUserId(identity.userId)) return '当前聊天账号标识不受支持，请联系管理员更新原神插件；这不代表未绑定UID。'
  if(identity.source === 'bili_pc') {
   if(!/^\d{8,12}$/.test(String(identity.uid)) || !/^\d{1,20}$/.test(String(identity.owner)) || !identity.selfId) return '当前 B服扫码账号标识不完整，请重新发送 #B服扫码登录。'
@@ -47,16 +51,19 @@ export async function checkRoutineCredentials(identity) {
  if(!getBalanceConfig().apiUrl) return '当前机器人未配置游戏服务，请联系管理员。'
  return ''
 }
-async function capability(identity) {
+async function capability(identity, domain=false) {
  const {apiUrl}=getBalanceConfig()
  const biliPc=identity.source==='bili_pc'
  try {
-  const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info',...(biliPc?{channel:'bilibili_pc',biliCredential:identity.biliCredential}: {})})
-  return r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.skipBackfillVersion>=1
+  const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info',botId:identity.selfId,apiToken:loadToken(identity.selfId),...(biliPc?{channel:'bilibili_pc',biliCredential:identity.biliCredential}: {})})
+  if(String(r?.code||'').startsWith('auth_'))return {ok:false,message:r.message}
+  const ok=r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && (!domain || r.domainVersion>=1) && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.skipBackfillVersion>=1
+  return ok
  } catch { return false }
 }
-export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,battlepass:runBattlePass,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
- return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation=''}={}) {
+export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,battlepass:runBattlePass,domain:runDomainRoutine,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
+ return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation='',domain=null}={}) {
+   let runKeys=allKeys
   const runStartedAt=clock()
   const channel=identity.source==='bili_pc'?'bilibili_pc':'official'
   routineLog('preflight_start',identity,{channel,recoveryOnly:recoveryOnly===true})
@@ -78,7 +85,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(invocation&&store.loadInvocation){
     const previous=await store.loadInvocation(id,invocation)
     if(previous&&(!owns(previous)||!Array.isArray(previous.invocations)||!previous.invocations.includes(invocation)))throw Error('invalid invocation record')
-    if(previous&&(!recoveryOnly||previous.runId!==record?.runId||!keys.some(k=>previous.steps?.[k]?.state==='pending')))return {...previous,replayed:true}
+    if(previous&&(!recoveryOnly||previous.runId!==record?.runId||!allKeys.some(k=>previous.steps?.[k]?.state==='pending')))return {...previous,replayed:true}
    }
    if(record && (String(record.uid)!==String(identity.uid) || String(record.owner)!==String(identity.owner) || !/^\d{4}-\d{2}-\d{2}$/.test(record.day) || !record.steps)) throw Error('invalid routine record')
    // A distinct trigger always starts from current game state. Preserve the old
@@ -87,13 +94,14 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     if(record.invocations?.includes(invocation))return {...record,replayed:true}
     await store.archive(id,record);record=null
    }
-   if(record && keys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
+   if(record && allKeys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
+    if(record?.domain&&(!Number.isInteger(record.domain.order)||record.domain.order<1||record.domain.order>10||!Number.isInteger(record.domain.dungeonId)||record.domain.dungeonId<=0))throw Error('invalid routine domain')
    const requiredDaily=record?.version>=3||record?.steps?.battlepass?dailyKeys:dailyKeys.filter(k=>k!=='battlepass')
    if(record?.status==='completed'&&!requiredDaily.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
    // A balance read has no resource mutation; an interrupted read can be retried.
    if(record?.steps?.balance?.state==='pending')record.steps.balance.state='failed'
    const today=gameDay(clock())
-   const unresolved=record && keys.some(k=>record.steps[k]?.state==='pending')
+   const unresolved=record && allKeys.some(k=>record.steps[k]?.state==='pending')
    if(record&&invocation&&record.invocations?.includes(invocation)&&!unresolved)return {...record,replayed:true}
    if(record?.day!==today && !unresolved) {
     if(record) await store.archive(id,record)
@@ -101,29 +109,33 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    }
    const seenInvocations=Array.isArray(record?.invocations)?record.invocations:[]
    const isNewInvocation=!!invocation && !seenInvocations.includes(invocation)
+   const effectiveDomain=(!isNewInvocation||unresolved)&&record?.domain?record.domain:(domain||null)
+   const freshCycle=isNewInvocation&&!unresolved
+   runKeys=effectiveDomain?allKeys:baseKeys
    if(record && invocation && !isNewInvocation && !unresolved)return {...record,replayed:true}
    if(record?.status==='completed'&&!isNewInvocation&&!unresolved)return {...record,replayed:true}
    if(recoveryOnly && !unresolved) return record || {status:'not_sent',message:'没有需要核查的一条龙任务。'}
    const stopped=message=>{routineLog('run_stop',identity,{phase:'pre_step',status:record?(unresolved?'pending':'stopped'):'not_sent',message:String(message||'').slice(0,160)});return record?{...record,status:unresolved?'pending':'stopped',message}:{status:'not_sent',message}}
-   const credentials=await checkCredentials(identity)
+   const credentials=await checkCredentials(identity,!!effectiveDomain)
    if(credentials) return stopped(credentials)
    if((!record||isNewInvocation)&&untilReset(clock())<=12*60000){routineLog('run_stop',identity,{phase:'reset_guard',minutesToReset:Math.ceil(untilReset(clock())/60000)});return {status:'not_sent',message:'临近每日04:00重置，请04:00后再执行一条龙。'}}
    routineLog('capability_check_start',identity,{channel})
-   const capabilityOk=await supports(identity)
-   routineLog('capability_check_result',identity,{channel,supported:capabilityOk===true})
-   if(!capabilityOk) return stopped('游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
+   const capabilityResult=await supports(identity,!!effectiveDomain)
+   const capabilityOk=capabilityResult===true||capabilityResult?.ok===true
+   routineLog('capability_check_result',identity,{channel,supported:capabilityOk})
+   if(!capabilityOk) return stopped(capabilityResult?.message||'游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
    if(!unresolved && await canContinue()===false) return stopped('账号或自动设置已变更，本次未开始新步骤。')
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
-   const freshRecord=()=>({version:3,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,invocations:invocation?[invocation]:[]})
-   if(record&&isNewInvocation&&!unresolved){await store.archive(id,record);record=freshRecord()}
+   const freshRecord=()=>({version:3,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,domain:effectiveDomain?{order:Number(effectiveDomain.order),dungeonId:Number(effectiveDomain.dungeonId),name:String(effectiveDomain.name||'')}:null,invocations:invocation?[invocation]:[]})
+   if(record&&freshCycle){await store.archive(id,record);record=freshRecord()}
    if(!record)record=freshRecord()
    record.message=''
-   routineLog('cycle_start',identity,{runRef:String(record.runId||'').slice(0,8),day:record.day,recoveryOnly:recoveryOnly===true,steps:keys.length})
-   session=sessionFactory()
+   routineLog('cycle_start',identity,{runRef:String(record.runId||'').slice(0,8),day:record.day,recoveryOnly:recoveryOnly===true,steps:runKeys.length,domain:!!effectiveDomain})
+   session=sessionFactory({botId:String(identity.selfId||''),apiToken:loadToken(identity.selfId)})
    // Only explicit read-only recovery inspects old pending requests. Fresh
    // triggers have already archived their predecessor and start with no steps.
-   const pendingKeys=keys.filter(name=>record.steps[name]?.state==='pending')
-   const executionOrder=recoveryOnly?pendingKeys:keys
+   const pendingKeys=runKeys.filter(name=>record.steps[name]?.state==='pending')
+   const executionOrder=recoveryOnly?pendingKeys:runKeys
    // Continue independent steps, then reconcile pending receipts or retry a
    // confirmed no-effect failure once. Unknown mutations keep their original id.
    const deferred=[]
@@ -142,7 +154,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     routineLog('step_start',identity,{runRef:String(record.runId||'').slice(0,8),step:name,attempt:step.attempt||0,recovering,checkOnly:recovering,requestRef,...(backfill?{backfill:true}:{})})
     let response
     try {
-     response=await actions[name]({...identity,count:3,claimOnly:true,freshCycle:!recovering&&!recoveryOnly,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,sessionTransport:options=>session.request(options),canContinue,
+     response=await actions[name]({...identity,count:3,claimOnly:true,freshCycle:!recovering&&!recoveryOnly,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,...(name==='domain'?{domain:record.domain}:{}),sessionTransport:options=>session.request(options),canContinue,
       onStart:async()=>true,onCheck:async()=>true,
       beforeDispatch:async()=>{
        // A confirmed continuation stays inside the existing login and is not
@@ -156,7 +168,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
       }})
     } catch(error) {routineLog('step_exception',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,errorType:String(error?.name||'Error'),elapsedMs:Math.max(0,clock()-stepStartedAt)});response={status:'unknown',message:'请求结果暂未确认，本轮先跳过该步骤，稍后补做。'}}
     // Keep only report fields: never persist CK, stoken, device IDs, or transport payloads.
-    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','craftPlanVersion','reason','resinBefore','uid','balances','primary_store_snapshot_seen','mode','purchased','mutationRequests','week','walletAfter','proof','retcode','resourcesBefore','recipeUnlocked'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
+    const result=Object.fromEntries(['status','completed','count','crafted','claimed','redispatched','stages','bonus','day','queried_at','message','replayed','priorCount','stock','craftPlanVersion','reason','resinBefore','uid','balances','primary_store_snapshot_seen','mode','purchased','mutationRequests','week','walletAfter','proof','retcode','resourcesBefore','recipeUnlocked','domainOrder','dungeonId','runs','clears','claims','condensed_resin_used','five_star_total','five_star_by_set','domain'].filter(k=>response?.[k]!==undefined).map(k=>[k,response[k]]))
     if(name==='balance' && (!stepComplete(name,result) || String(result.uid)!==String(identity.uid))) {
      result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'
@@ -174,7 +186,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     return {done,safeFailure,invalid:wrongDay||wrongIdentity,result,requestRef,elapsedMs:Math.max(0,clock()-stepStartedAt)}
    }
    const runBackfill=async()=>{
-    const names=keys.filter(k=>deferred.includes(k)&&record.steps[k]?.state!=='done')
+    const names=runKeys.filter(k=>deferred.includes(k)&&record.steps[k]?.state!=='done')
     if(!names.length)return
     routineLog('backfill_start',identity,{runRef:String(record.runId||'').slice(0,8),steps:names})
     for(const name of names){
@@ -192,7 +204,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    }
    for(const name of executionOrder) {
     if(name==='__fresh__'){
-     if(recoveryOnly||keys.some(k=>record.steps[k]?.state==='pending'))break
+     if(recoveryOnly||runKeys.some(k=>record.steps[k]?.state==='pending'))break
      if(untilReset(clock())<=12*60000||await canContinue()===false){record.status='stopped';record.message='上次结果已核实，本轮新任务尚未开始。';break}
      await store.archive(id,record);record=freshRecord();await store.save(id,record);continue
     }
@@ -229,14 +241,14 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     }
     routineLog('step_stop',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,stepState:record.steps[name].state,status:result.status,elapsedMs});break
    }
-   if(keys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt=clock();record.message=''}
-   if(record.status!=='completed')record.status=keys.some(k=>record.steps[k]?.state==='pending')?'pending':'stopped'
+   if(runKeys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt=clock();record.message=''}
+   if(record.status!=='completed')record.status=runKeys.some(k=>record.steps[k]?.state==='pending')?'pending':'stopped'
    if(record.status!=='completed'){
-    const unfinished=keys.filter(k=>record.steps[k]?.state!=='done')
+    const unfinished=runKeys.filter(k=>record.steps[k]?.state!=='done')
     if(unfinished.length && !record.message)record.message='本轮未全部完成：'+unfinished.map(k=>stepNames[k]).join('、')+'。已完成项目保留；待核实项目保留原请求记录。'
    }
    record.updatedAt=clock();await store.save(id,record)
-   routineLog('run_end',identity,{runRef:String(record.runId||'').slice(0,8),status:record.status,elapsedMs:Math.max(0,clock()-runStartedAt),steps:Object.fromEntries(keys.map(k=>[k,record.steps[k]?.state||'not_started']))})
+   routineLog('run_end',identity,{runRef:String(record.runId||'').slice(0,8),status:record.status,elapsedMs:Math.max(0,clock()-runStartedAt),steps:Object.fromEntries(runKeys.map(k=>[k,record.steps[k]?.state||'not_started']))})
    return record
   } catch(error) {
    routineLog('run_journal_error',identity,{errorType:String(error?.name||'Error'),elapsedMs:Math.max(0,clock()-runStartedAt)})

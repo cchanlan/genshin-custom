@@ -8,12 +8,13 @@ import {helpGroups,helpCoverage} from '../model/gsHelpCatalog.js'
 import {gsHelpRule,gsHelpData,gsHelpText,helpModules,parseGsHelpTopic} from '../model/gsHelp.js'
 import {craftRule} from '../model/resinCraft.js'
 import {routineRule} from '../model/genshinRoutine.js'
+import {domainRule,domainData,domainText} from '../model/genshinDomain.js'
 const root=new URL('../',import.meta.url),classes=new Map(),rules=[]
 const segment={button:()=>({type:'button'})}
 globalThis.segment=segment
 globalThis.logger={warn(){}}
 class Plugin{constructor(options){Object.assign(this,options)}}
-const scope={localLegendRule,User:class{},plugin:Plugin,craftRule,routineRule,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,createRoutineScheduler:()=>({tick(){}}),process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
+const scope={localLegendRule,User:class{},plugin:Plugin,craftRule,routineRule,domainRule,domainData,domainText,gsHelpRule,gsCfg:{cpCfg(){},getConfig(){return {}},getRole(){return null}},path,segment,createRoutineScheduler:()=>({tick(){}}),process,fileURLToPath,gsHelpData,gsHelpText,parseGsHelpTopic}
 for(const file of (await fs.readdir(new URL('apps/',root))).filter(f=>f.endsWith('.js'))){
  const text=await fs.readFile(new URL('apps/'+file,root),'utf8'),start=text.search(/export class /)
  assert.ok(start>=0,file+' class export required for route inventory')
@@ -61,15 +62,15 @@ test('main contains navigation only; each module owns exactly its catalog entrie
  assert.deepEqual(merged,entries);assert.equal(gsHelpData('unknown'),null)
  assert.ok(!gsHelpText().includes('#合成体力+3'));assert.ok(gsHelpText('daily').includes('#合成体力+3'));assert.ok(!gsHelpText('daily').includes('#配置ck'))
 })
-test('daily help names B服 routine and all eight steps',()=>{
+test('daily help names B服 routine, optional domain and all steps',()=>{
  const daily=gsHelpData('daily'),main=gsHelpData()
  const routine=daily.groups[0].entries.find(entry=>entry.command==='#原神一条龙')
  assert.match(routine.description,/官服 \/ B服均可/)
  assert.match(routine.description,/纪行任务经验/)
  assert.match(routine.aliases,/#B服扫码登录/)
  assert.match(daily.tips.join('\n'),/B服扫码账号都可执行一条龙/)
- assert.match(daily.tips.join('\n'),/八步/)
- assert.equal(main.modules.find(module=>module.id==='daily').description,'余额、合成与八步一条龙')
+ assert.match(daily.tips.join('\n'),/八步/);assert.match(daily.tips.join('\n'),/#原神一条龙秘境\+8/);assert.match(daily.tips.join('\n'),/5～8分钟/)
+ assert.equal(main.modules.find(module=>module.id==='daily').description,'余额、合成与一条龙（可选秘境）')
 })
 test('interactive bind UID entry points retained outside registered rules',async()=>{
  const {Handler}=classes.get('user')

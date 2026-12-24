@@ -90,8 +90,8 @@ export const helpGroups = [
       },
       {
         "command": "#原神一条龙",
-        "description": "官服 / B服均可：每次重查合成 → 到期派遣领取重派 → 委托 → 纪行任务经验 → 洞天宝钱/好感 → 周树脂 → 余额",
-        "aliases": "B服先发送 #B服扫码登录；满180合3、满120合2\n库存3→再合2、库存2→再合3；周树脂限1份",
+        "description": "官服 / B服均可：每次重查合成 → 到期派遣领取重派 → 委托 → 纪行任务经验 → 洞天宝钱/好感 → 周树脂 → 余额；普通约2～3分钟",
+        "aliases": "需当前机器人已注册原神 API Token；B服先发送 #B服扫码登录；满180合3、满120合2\n库存3→再合2、库存2→再合3；周树脂限1份",
         "rules": [
           "genshinRoutine.routine"
         ],
@@ -99,6 +99,20 @@ export const helpGroups = [
           "#原神一条龙"
         ],
         "tag": "本人登录"
+      },
+      {
+        "command": "#原神一条龙秘境+8",
+        "description": "带原神秘境的一条龙：先发 #原神一条龙秘境 出秘境图，回复编号后再开始；也可直接 #原神一条龙秘境+8。同一次登录，纪行后按浓缩树脂自动刷",
+        "aliases": "需当前机器人已注册原神 API Token；秘境编号填图鉴01～10或dungeonId；官服/B服均可（B服需先 #B服扫码登录）；带秘境预计约5～8分钟，普通约2～3分钟",
+        "rules": [
+          "genshinRoutine.routine"
+        ],
+        "samples": [
+          "#原神一条龙秘境+8",
+          "#原神一条龙秘境+4690",
+          "#开启自动+08:00+原神一条龙秘境+8"
+        ],
+        "tag": "官服/B服"
       },
       {
         "command": "#开启自动+08:00+原神一条龙",
@@ -224,6 +238,42 @@ export const helpGroups = [
           "#取消B服扫码登录"
         ],
         "tag": ""
+      },
+      {
+        "command": "#原神令牌注册+Token",
+        "description": "主人私聊机器人绑定原神 API Token；首次注册自动绑定当前 Bot",
+        "aliases": "一条龙与一条龙秘境需要 Token；群里发 Token 会泄露，必须私聊；没有 Token 请加群 972915804 找群主；仅主人",
+        "rules": [
+          "genshinToken.register"
+        ],
+        "samples": [
+          "#原神令牌注册+gsb_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "tag": "私聊注册"
+      },
+      {
+        "command": "#原神令牌状态",
+        "description": "查看当前机器人保存的原神 API Token 前缀与注册状态",
+        "aliases": "只显示前缀，不显示完整 Token",
+        "rules": [
+          "genshinToken.status"
+        ],
+        "samples": [
+          "#原神令牌状态"
+        ],
+        "tag": ""
+      },
+      {
+        "command": "#原神令牌解绑",
+        "description": "主人私聊清除本机保存的原神 API Token；服务端绑定保留",
+        "aliases": "重新发送 #原神令牌注册+原Token 可恢复",
+        "rules": [
+          "genshinToken.unbind"
+        ],
+        "samples": [
+          "#原神令牌解绑"
+        ],
+        "tag": "私聊"
       },
       {
         "command": "#绑定Cookie",
@@ -547,6 +597,20 @@ export const helpGroups = [
           "#星铁克拉拉计算75，80，6，9，9，9"
         ],
         "tag": ""
+      },
+      {
+        "command": "#原神秘境 / #原神秘境+8+3",
+        "description": "查看白名单10个圣遗物副本与产出图标；出图后直接回复编号即可选择并开始刷取，也支持 #原神秘境+8+3",
+        "aliases": "裸指令不登录、不消耗树脂；刷取填图鉴01～10或dungeonId，次数1～5，官服/B服均可（B服需先 #B服扫码登录）；先检查浓缩树脂，不足不进入秘境",
+        "rules": [
+          "genshinDomain.domain"
+        ],
+        "samples": [
+          "#原神秘境",
+          "#原神秘境+8+3",
+          "#原神秘境+4690+1"
+        ],
+        "tag": "刷取需登录"
       },
       {
         "command": "#尘歌壶模数12345678901",
@@ -1030,6 +1094,43 @@ export const helpGroups = [
     "subtitle": "以下功能沿用原有主人权限",
     "tone": "gold",
     "entries": [
+      {
+        "command": "#原神分发发令牌@群友",
+        "description": "主人签发永久原神 API Token，并私聊发给被 @ 的群友；群里不显示 Token",
+        "aliases": "签发默认权限为一条龙 + 一条龙秘境；私聊失败时令牌改发主人；首次注册绑定一个 Bot，可在管理台吊销",
+        "rules": [
+          "genshinToken.issue"
+        ],
+        "samples": [
+          "#原神分发发令牌 @群友 备注",
+          "#原神分发发令牌@群友"
+        ],
+        "tag": "仅主人"
+      },
+      {
+        "command": "#原神令牌列表",
+        "description": "主人私聊查看已签发的原神 API Token 列表",
+        "aliases": "只显示前缀、绑定 Bot、权限和状态，不显示完整 Token",
+        "rules": [
+          "genshinToken.list"
+        ],
+        "samples": [
+          "#原神令牌列表"
+        ],
+        "tag": "仅主人"
+      },
+      {
+        "command": "#原神令牌吊销 t_1234abcd",
+        "description": "主人私聊吊销一枚原神 API Token，吊销后立刻失效",
+        "aliases": "令牌 ID 可在管理台或 #原神令牌列表 查看",
+        "rules": [
+          "genshinToken.revoke"
+        ],
+        "samples": [
+          "#原神令牌吊销 t_1234abcd"
+        ],
+        "tag": "仅主人"
+      },
       {
         "command": "#原石任务 / #星琼任务",
         "description": "保存已绑定账号的札记或开拓月历数据",

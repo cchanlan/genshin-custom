@@ -24,6 +24,24 @@ test('three step requests share exactly one transport and await the next durable
  for(const [mode,id]of [['craft','a'],['expedition','b'],['daily_claim','c']]){const r=await s.request(req(mode,id));assert.equal(r.completed,true);assert.equal(f.steps.length,['craft','expedition','daily_claim'].indexOf(mode)+1)}
  await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,['craft','expedition','daily_claim'])
 })
+test('protected routine transport receives bot id and token, status reads do not',async()=>{
+ const calls=[],token='gsb_'+'A'.repeat(43)
+ const s=createRoutineSession({botId:'bot-9',apiToken:token,transport:async o=>{
+  calls.push(o)
+  if(o.mode.endsWith('_status'))return {status:'not_sent',completed:false}
+  let step=o.routineStep
+  while(step)step=await o.onRoutineStep({step,result:{completed:true,status:'completed',requestId:step.requestId}})
+  return {completed:true}
+ }})
+ await s.request(req('craft','a'))
+ await s.request({...req('craft','a'),mode:'craft_status'})
+ await s.close()
+ assert.equal(calls[0].mode,'routine')
+ assert.equal(calls[0].botId,'bot-9')
+ assert.equal(calls[0].apiToken,token)
+ assert.equal(calls[1].mode,'craft_status')
+ assert.equal('apiToken' in calls[1],false)
+})
 test('resumption starts at unfinished expedition with no craft',async()=>{
  const f=fake(),s=createRoutineSession(f);await s.request(req('expedition','a'));await s.request(req('daily_claim','b'));await s.close();assert.deepEqual(f.steps,['expedition','daily_claim']);assert.deepEqual(f.calls,['routine'])
 })
@@ -56,6 +74,8 @@ test('final balance shares the existing login and can also be the only resumed s
  await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,['craft','expedition','daily_claim','balance'])
  const g=fake(),resumed=createRoutineSession(g);await resumed.request(req('balance','e'));await resumed.close();assert.deepEqual(g.calls,['routine']);assert.deepEqual(g.steps,['balance'])
 })
+test('domain step shares the same transport and carries target fields',async()=>{
+ const descriptors=[],s=createRoutineSession({transport:async o=>{let step=o.routineStep;while(step){descriptors.push(step);step=await o.onRoutineStep({step,result:{completed:true}})}}});await s.request({...req('domain','d'),domainOrder:8,dungeonId:4690});await s.close();assert.equal(descriptors[0].domainOrder,8);assert.equal(descriptors[0].dungeonId,4690)})
 test('eight fresh steps share one transport, including independent realm receipts',async()=>{
  const f=fake(),s=createRoutineSession(f),modes=['craft','expedition','daily_claim','battlepass','realm_coin','realm_fetter','realm_resin','balance']
  for(const [i,mode]of modes.entries())assert.equal((await s.request(req(mode,String(i+1)))).completed,true)

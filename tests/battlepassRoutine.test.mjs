@@ -5,7 +5,7 @@ import {stepComplete,stepNames} from '../model/genshinRoutine.js'
 import {createRoutineSession} from '../model/routineSession.js'
 const uid='100000001',base={uid,mode:'battlepass',claimed:0,mutationRequests:0,proof:'current_snapshot',completed:true,status:'empty'}
 test('mission step follows commissions and precedes realm, with no new command aliases',()=>{
- const keys=Object.keys(stepNames);assert.equal(keys.length,8);assert.equal(keys.indexOf('battlepass'),keys.indexOf('daily')+1);assert.equal(keys.indexOf('realmCoin'),keys.indexOf('battlepass')+1)
+ const keys=Object.keys(stepNames);assert.equal(keys.length,9);assert.equal(keys.indexOf('battlepass'),keys.indexOf('daily')+1);assert.equal(keys.indexOf('domain'),keys.indexOf('battlepass')+1);assert.equal(keys.indexOf('realmCoin'),keys.indexOf('domain')+1)
 })
 test('empty and inactive require current snapshot and no mutation',()=>{
  assert.ok(validBattlePassResult(base,uid));assert.ok(stepComplete('battlepass',base));assert.match(battlePassText(base),/暂无/)

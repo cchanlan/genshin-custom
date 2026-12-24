@@ -16,7 +16,8 @@ test('原神秘境支持图鉴与编号次数指令',()=>{
  assert.deepEqual(parseDomainCommand('#原神秘境'),{action:'guide'})
  const a=parseDomainCommand('#原神秘境+8+3');assert.equal(a.action,'run');assert.equal(a.domain.name,'山风的荆冕');assert.equal(a.domain.dungeonId,4690);assert.equal(a.count,3)
  const b=parseDomainCommand('#原神秘境+4690+2');assert.equal(b.action,'run');assert.equal(b.domain.order,8);assert.equal(b.count,2)
- for(const value of ['#原神秘境+0+1','#原神秘境+99+1','#原神秘境+8+6','#原神秘境+8','#原神秘境+8+x'])assert.equal(parseDomainCommand(value).action,'invalid',value)
+ for(const value of ['#原神秘境+0+1','#原神秘境+99+1','#原神秘境+8+6','#原神秘境+8+x'])assert.equal(parseDomainCommand(value).action,'invalid',value)
+ assert.equal(parseDomainCommand('#原神秘境+8').count,null)
  assert.equal(findDomainByRef('10').name,'月童的库藏')
  assert.equal(findDomainByRef('5203').order,1)
  assert.match(domainRunHelp,/先检查浓缩树脂/)
@@ -95,7 +96,7 @@ test('结果报告仅统计五星，并按套装和部位选择对应图标',()=
 test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对应的回复路径',async()=>{
  const raw=await fs.readFile(new URL('../apps/genshinDomain.js',import.meta.url),'utf8')
  const code=raw.slice(raw.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',JSON.stringify(new URL('../apps/genshinDomain.js',import.meta.url).href))
- class Plugin{constructor(options){Object.assign(this,options)}}
+ class Plugin{constructor(options){Object.assign(this,options)}setContext(){}finish(){}}
  const guideTpl=fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url))
  const reportTpl=fileURLToPath(new URL('../resources/html/genshinDomain/report.html',import.meta.url))
  const resPath=new URL('../resources/',import.meta.url).href
@@ -105,7 +106,8 @@ test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对�
   const NoteUser={create:async()=>({})}
   const craftIdentity=()=>identity
   const runDomain=async options=>{runCalls.push(options);return runResult}
-  const H=new Function('plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','domainRunHelp','domainRunText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','guideTpl','reportTpl','resPath',code)(Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,domainRunHelp,domainRunText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,guideTpl,reportTpl,resPath)
+  const loadBiliPcGameCredential=async()=>({account_uid:'123456789',account_token:'x'.repeat(40),account_type:14,device:'a'.repeat(32)})
+  const H=new Function('plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','domainRunHelp','domainRunText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','loadBiliPcGameCredential','guideTpl','reportTpl','resPath',code)(Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,domainRunHelp,domainRunText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,loadBiliPcGameCredential,guideTpl,reportTpl,resPath)
   const h=new H();h.e={msg,user_id:'42',self_id:'bot',message_id:'m1'};h.reply=async value=>{replies.push(value);return true}
   await h.domain();return {calls,replies,runCalls}
  }
@@ -119,4 +121,6 @@ test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对�
  assert.equal(done.calls.length,1);assert.match(done.calls[0].data.tplFile,/genshinDomain[\\/]report\.html$/);assert.equal(done.replies[0].type,'image')
  const doneText=await make({msg:'#原神秘境+8+1',runResult:{...record,completed:true,status:'completed',domainOrder:8},renderFails:true})
  assert.match(doneText.replies[0],/原神秘境完成/)
+ const bili=await make({msg:'#原神秘境+8+1',identity:{uid:'534293677',owner:'42',source:'bili_pc',biliPc:true,selfId:'9',userId:'42',loginUserId:'42'},runResult:{...record,uid:534293677,completed:true,status:'completed',domainOrder:8}})
+ assert.equal(bili.runCalls.length,1);assert.equal(bili.runCalls[0].biliCredential.account_type,14);assert.equal(bili.runCalls[0].uid,'534293677')
 })

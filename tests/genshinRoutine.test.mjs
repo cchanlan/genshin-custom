@@ -1,6 +1,9 @@
 import test from 'node:test'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import assert from 'node:assert/strict'
-import {parseRoutineCommand,gameDay,nextRun,stepComplete,routineIdentity} from '../model/genshinRoutine.js'
+import {parseRoutineCommand,routineRule,routineEstimate,gameDay,nextRun,stepComplete,routineIdentity} from '../model/genshinRoutine.js'
 import {createRoutineRunner} from '../model/genshinRoutineClient.js'
 import {createRoutineScheduler} from '../model/genshinRoutineSchedule.js'
 import {routineReport} from '../model/genshinRoutineReport.js'
@@ -8,14 +11,43 @@ import {createGameOperationQueue} from '../model/gameOperationQueue.js'
 const identity={uid:'100000001',owner:'7',userId:'42',ck:'PRIVATE',device:'DEVICE'}
 const start=Date.parse('2026-12-04T08:00:00+08:00')
 const ok={craft:{completed:true,status:'server_confirmed',count:3},expedition:{completed:true,status:'completed',claimed:2,redispatched:2},daily:{completed:true,status:'completed',crafted:0,stages:4,bonus:true,day:'2026-12-04'},battlepass:{uid:identity.uid,mode:'battlepass',completed:true,status:'empty',claimed:0,mutationRequests:0,proof:'current_snapshot',day:'2026-12-04'},realmCoin:{uid:identity.uid,mode:'realm_coin',completed:true,status:'empty',claimed:0,purchased:0,mutationRequests:0},realmFetter:{uid:identity.uid,mode:'realm_fetter',completed:true,status:'empty',claimed:0,purchased:0,mutationRequests:0},realmResin:{uid:identity.uid,mode:'realm_resin',completed:true,status:'skipped',reason:'weekly_limit',claimed:0,purchased:0,mutationRequests:0},balance:{uid:identity.uid,completed:true,status:'completed',primary_store_snapshot_seen:true,queried_at:new Date().toISOString(),balances:{primogems:8401,mora:10246613,intertwined_fate:10,acquaint_fate:2}}}
+const domainOk={uid:identity.uid,owner:identity.owner,mode:'domain',domainOrder:8,dungeonId:4690,completed:true,status:'completed',runs:3,clears:3,claims:3,condensed_resin_used:3,five_star_total:5,five_star_by_set:{'影中沉凝的幻灭':3,'天之美赐':2},domain:{name:'山风的荆冕'}}
 const clone=x=>x==null?x:structuredClone(x)
 function fixture(options={}) {
  let now=options.now??start,record=clone(options.record),saved=0,subs=[]
  const calls=[],waits=[],queue=createGameOperationQueue({maxWaitMs:1000}),store={load:async()=>clone(record),save:async(id,r)=>{saved++;if(options.failSave===saved)throw Error('disk full');record=clone(r)},archive:async()=>{},subscriptions:async()=>clone(subs),saveSubscriptions:async r=>{subs=clone(r)}}
- const actions=Object.fromEntries(Object.keys(ok).map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};const pick=options.results?.[name],value=typeof pick==='function'?await pick(opts):pick;return clone(value??{...ok[name],...(['daily','battlepass'].includes(name)?{day:gameDay(now)}:{})})}]))
+ const actions=Object.fromEntries([...Object.keys(ok),'domain'].map(name=>[name,async opts=>{calls.push({name,options:opts,at:now});if(options.hook)await options.hook(name,opts);if(!opts.checkOnly && await opts.beforeDispatch?.()===false)return {status:'not_sent',message:'stopped'};const pick=options.results?.[name],value=typeof pick==='function'?await pick(opts):pick;return clone(value??{...(name==='domain'?domainOk:ok[name]),...(['daily','battlepass'].includes(name)?{day:gameDay(now)}:{})})}]))
  const run=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{waits.push(ms);now+=ms},queue:queue.run,actions,...(options.sessionFactory?{sessionFactory:options.sessionFactory}:{}),checkCredentials:async()=>options.credentials||'',supports:async()=>options.supports!==false})
  return {run,store,calls,waits,queue,get record(){return record},get now(){return now},set now(n){now=n},get subscriptions(){return subs}}
 }
+test('optional domain parser and estimates',()=>{
+ const c=parseRoutineCommand('#原神一条龙秘境+8');assert.equal(c.action,'run');assert.equal(c.domain.order,8);assert.equal(c.domain.dungeonId,4690)
+ assert.equal(parseRoutineCommand('#原神一条龙秘境+4690').domain.order,8)
+ assert.equal(parseRoutineCommand('#原神一条龙秘境+99').action,'invalid');assert.equal(parseRoutineCommand('#原神一条龙秘境').action,'pick')
+ assert.equal(new RegExp(routineRule).test('#原神一条龙秘境+8'),true);assert.match(routineEstimate(null),/2～3分钟/);assert.match(routineEstimate(c.domain),/5～8分钟/)
+})
+test('routine runner gives the session the registered bot token',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'genshin-routine-token-'))
+ const old=process.env.GENSHIN_TOKEN_STORE_FILE
+ const token='gsb_'+'A'.repeat(43)
+ process.env.GENSHIN_TOKEN_STORE_FILE=path.join(dir,'token.json')
+ try{
+  await fs.writeFile(process.env.GENSHIN_TOKEN_STORE_FILE,JSON.stringify({version:1,bots:{'bot-9':{token,registeredAt:1}}}))
+  let sessionOptions
+  const f=fixture({sessionFactory:o=>{sessionOptions=o;return {canContinue:()=>true,close:async()=>{}}}})
+  await f.run({...identity,selfId:'bot-9'})
+  assert.equal(sessionOptions.botId,'bot-9')
+  assert.equal(sessionOptions.apiToken,token)
+ }finally{
+  if(old===undefined)delete process.env.GENSHIN_TOKEN_STORE_FILE
+  else process.env.GENSHIN_TOKEN_STORE_FILE=old
+  await fs.rm(dir,{recursive:true,force:true})
+ }
+})
+test('optional domain step is inserted before realm and only when requested',async()=>{
+ const f=fixture();const r=await f.run(identity,{domain:{order:8,dungeonId:4690,name:'山风的荆冕'}})
+ assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','domain','realmCoin','realmFetter','realmResin','balance']);assert.equal(f.calls[4].options.domain.order,8);assert.equal(r.steps.domain.state,'done');assert.equal(routineReport(r).rows.length,9)
+})
 for(const ending of ['原神一条龙','原神自动一条龙'])for(const sep of ['','+',' + '])test('enable alias '+ending+' '+sep,()=>{
  const c=parseRoutineCommand('#开启自动'+sep+'8:05'+sep+ending);assert.deepEqual(c,{action:'enable',time:'08:05'})
  assert.equal(parseRoutineCommand('#关闭自动'+sep+'8:05'+sep+ending).action,'disable')
@@ -31,7 +63,7 @@ test('missing own binding cannot start routine',()=>{
  assert.match(routineIdentity(user,{user_id:'42',at:'43'}).message,/不能替他人/)
 })
 test('scheduled identity uses stored UID when current selection is another UID',()=>{
- const current='100000002',multi={qq:'42',getUid:()=>current,getUidData:id=>String(id)===identity.uid?{type:'ck',ltuid:'7'}:{type:'ck',ltuid:'8'},mysUsers:{7:{ltuid:7,ck:'ltuid:7;',getUids:()=>[identity.uid]},8:{ltuid:8,ck:'ltuid=8;',getUids:()=>[current]}}}
+ const current='100000002',multi={qq:'42',getUid:()=>current,getUidData:id=>String(id)===identity.uid?{type:'ck',ltuid:'7'}:{type:'ck',ltuid:'8'},mysUsers:{7:{ltuid:7,ck:'ltuid=7;',getUids:()=>[identity.uid]},8:{ltuid:8,ck:'ltuid=8;',getUids:()=>[current]}}}
  const resolved=routineIdentity(multi,{user_id:'42'},identity.uid);assert.equal(resolved.uid,identity.uid);assert.equal(resolved.owner,'7')
  assert.equal(routineIdentity(multi,{user_id:'42'}).uid,current)
 })
@@ -81,6 +113,7 @@ test('journal write failure before send prevents mutation',async()=>{const f=fix
 test('a new trigger after a journal failure still starts a fresh current-state cycle',async()=>{const f=fixture({failSave:3});await f.run(identity);assert.equal(f.calls.length,1);assert.equal(f.record.steps.craft.state,'pending');const g=fixture({record:f.record});await g.run(identity);assert.equal(g.calls[0].options.checkOnly,false);assert.equal(g.calls[0].options.freshCycle,true)})
 test('report uses confirmed quantities and never invents primogems',async()=>{const f=fixture();const r=await f.run(identity);const view=routineReport(r);assert.equal(view.condensed,'3');assert.equal(view.rows.length,8);assert.ok(!JSON.stringify(view).includes('60原石'));const incomplete=routineReport({...r,steps:{craft:{state:'pending',message:'未确认'}}});assert.equal(incomplete.condensed,'—')})
 function schedulerFixture(){const f=fixture();let runs=[],sent=[],ident={...identity};const target={selfId:'9',senderId:'42',groupId:'123'};const shared={queue:Promise.resolve(),running:false};const s=createRoutineScheduler({store:f.store,clock:()=>f.now,shared,resolveIdentity:async()=>ident,run:async(i,o)=>{runs.push(o);return {status:'completed',message:'ok'}},sendReport:async(s,r)=>{sent.push(r);return true}});return {f,s,target,runs,sent,setIdentity:i=>ident=i}}
+test('scheduled domain selection persists and reaches run',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01',{order:8,dungeonId:4690,name:'山风的荆冕'});x.f.now+=60000;await x.s.tick();assert.equal(x.runs[0].domain.order,8)})
 test('enable persists next time, tick once per slot, disable',async()=>{const x=schedulerFixture();await x.s.enable(x.target,identity,'08:01');assert.equal(x.f.subscriptions[0].nextAt,start+60000);await x.s.tick();assert.equal(x.runs.length,0);x.f.now+=60000;await x.s.tick();await x.s.tick();assert.equal(x.runs.length,1);assert.equal(x.sent.length,1);await x.s.disable(x.target);x.f.now+=86400000;await x.s.tick();assert.equal(x.runs.length,1)})
 test('automatic routine retries the same scheduled slot after queue saturation',async()=>{
  const f=fixture();let calls=0
@@ -96,14 +129,14 @@ test('report retry never repeats game routine',async()=>{const f=fixture();let r
 // The scheduled report path has no message event; exercise the actual plugin class with isolated adapters.
 const {default:nodeFs}=await import('node:fs/promises')
 const appText=await nodeFs.readFile(new URL('../apps/genshinRoutine.js',import.meta.url),'utf8')
-const {routineRule,routineHelp,routineText,displayTime}=await import('../model/genshinRoutine.js')
+const {routineHelp,routineText,displayTime}=await import('../model/genshinRoutine.js')
 function appFixture({noIdentity=false}={}) {
  const replies=[],calls=[],sent=[],identityEvents=[];let rendered=0,scheduled=[],schedulerOptions
- const scheduler={tick:async()=>{},get:async()=>undefined,disable:async()=>{calls.push('disable');return {enabled:false}},enable:async(target,ident,time)=>{scheduled.push({target,ident,time});return {nextAt:start+60000}}}
- class Plugin {constructor(options){Object.assign(this,options)}async reply(x){replies.push(x);return true}}
+ const scheduler={tick:async()=>{},get:async()=>undefined,disable:async()=>{calls.push('disable');return {enabled:false}},enable:async(target,ident,time,domain)=>{scheduled.push({target,ident,time,domain});return {nextAt:start+60000,domain}}}
+ class Plugin {constructor(options){Object.assign(this,options)}setContext(){}finish(){}async reply(x){replies.push(x);return true}}
  const user={getUid:()=>noIdentity?'':identity.uid,getUidData:()=>({type:'ck',ltuid:'7'}),mysUsers:{7:{ck:'ltuid=7;',ltuid:'7',device:'',getUids:()=>[identity.uid]}},qq:'42'}
  const code=appText.slice(appText.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',"'file:///plugins/genshin/apps/genshinRoutine.js'")
- const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','displayTime','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,/routine\/report.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async e=>{identityEvents.push(e);return user}},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,displayTime,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',options=>{schedulerOptions=options;return scheduler},()=>({load:async()=>null}),routineReport)
+ const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','routineEstimate','displayTime','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,/routine\/report.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async e=>{identityEvents.push(e);return user}},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,routineEstimate,displayTime,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',options=>{schedulerOptions=options;return scheduler},()=>({load:async()=>null}),routineReport)
  const h=new Handler();h.e={self_id:'9',user_id:'42',isGroup:true,group_id:'123',msg:'#原神一条龙'}
  return {h,replies,calls,scheduled,identityEvents,get rendered(){return rendered},get schedulerOptions(){return schedulerOptions}}
 }

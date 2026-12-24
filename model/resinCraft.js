@@ -22,7 +22,7 @@ export function craftIdentity(user, e, selectedUid = '') {
   const mys = binding?.type === 'ck' ? user.mysUsers?.[binding.ltuid] : null
   if (!mys?.ck || String(mys.ltuid) !== String(binding.ltuid) || !mys.getUids('gs').map(String).includes(uid)) return { message: '当前原神UID尚未绑定本人CK，请私聊机器人发送 #扫码登录 后重试。' }
   if (!/^[1-3]\d{8}$/.test(uid)) return { message: '合成体力目前仅支持原神国服官服。' }
-  return { uid, owner: String(mys.ltuid), ck: mys.ck, device: mys.device, userId: String(user.qq), loginUserId: linkedScanId(user, e) }
+  return { uid, owner: String(mys.ltuid), ck: mys.ck, device: mys.device, userId: String(user.qq), selfId: String(e?.self_id ?? e?.bot?.uin ?? e?.bot?.self_id ?? ''), loginUserId: linkedScanId(user, e) }
 }
 export const craftResourceKeys = ['original_resin', 'crystal_core', 'mora', 'condensed_resin']
 export function validCraftResult(r, uid, count, requestId) {
