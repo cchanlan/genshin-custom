@@ -1,4 +1,5 @@
 import { isOtherUserMention, getOtherUserMention, linkedScanId } from '../model/queryIdentity.js'
+import { resolveGenshinBindingChannel } from '../model/gameChannel.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -6,11 +7,11 @@ import fs from 'node:fs/promises'
 // Exercise the real handlers and identity policy with only account storage, API and rendering isolated.
 const source = await fs.readFile(new URL('../apps/ledger.js', import.meta.url), 'utf8')
 const identitySource = await fs.readFile(new URL('../model/balanceIdentity.js', import.meta.url), 'utf8')
-const identityFactory = new Function('isOtherUserMention', 'NoteUser', identitySource.replace(/^import .*\r?\n/gm, '').replace(/export /g, '') + '\nreturn { balanceIdentity, prepareBalanceIdentity }')
+const identityFactory = new Function('isOtherUserMention', 'NoteUser', 'resolveGenshinBindingChannel', identitySource.replace(/^import .*\r?\n/gm, '').replace(/export /g, '') + '\nreturn { balanceIdentity, prepareBalanceIdentity }')
 const { balanceIdentity, prepareBalanceIdentity } = identityFactory(isOtherUserMention, { create: async e => {
   if (e.lookupFails) throw Error('account database unavailable')
   return e.bindingUser
-} })
+} }, resolveGenshinBindingChannel)
 globalThis.segment = { button: value => ({ type: 'button', value }) }
 globalThis.logger = { warn() {} }
 const uid = '100000001', otherUid = '100000002'
