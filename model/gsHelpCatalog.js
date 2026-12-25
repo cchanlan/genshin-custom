@@ -403,6 +403,19 @@ export const helpGroups = [
         "tag": ""
       },
       {
+        "command": "#卡片",
+        "description": "查看原神社交资料卡与角色展柜",
+        "aliases": "可附 UID，如 #卡片 102515702；不填时使用当前绑定 UID；无需登录游戏",
+        "rules": [
+          "accountCard.card"
+        ],
+        "samples": [
+          "#卡片",
+          "#卡片 102515702"
+        ],
+        "tag": "面板查询"
+      },
+      {
         "command": "#星铁角色列表",
         "description": "查看星铁角色、等级、星魂、光锥与遗器",
         "aliases": "也可 #星铁角色；后面可加UID",

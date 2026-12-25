@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="{{_res_path}}html/player/account-card.css">
+</head>
+<body>
+<div id="container" class="card-stage">
+  <div class="book">
+    <section class="page left-page">
+      <div class="namecard {{if !namecardUrl}}fallback{{/if}}"{{if namecardUrl}} style="background-image:url('{{namecardUrl}}')"{{/if}}>
+        <div class="banner-shade"></div>
+        <div class="uid">UID {{uid}}</div>
+        <div class="profile-avatar frame-{{profileFrameId}}">
+          <span class="avatar-ring"></span>
+          <img src="{{profileImageUrl}}" alt="{{nickname}}" onerror="this.onerror=null;this.src='{{_res_path}}img/icon/paimon.png'">
+        </div>
+        <div class="nickname {{nicknameClass}}">{{nickname}}</div>
+        <div class="banner-wave">
+          <svg viewBox="0 0 538 30" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 9 C34 -2 63 -2 91 10 C121 23 152 23 183 10 C214 -3 244 -3 274 10 C305 23 337 23 368 10 C398 -2 429 -2 459 10 C485 20 511 20 538 8 L538 30 L0 30 Z" fill="#f0ebe3"/>
+          </svg>
+        </div>
+      </div>
+      <div class="left-content">
+        <div class="level-bar ar"><span>冒险等阶</span><b>{{adventureRank}}</b></div>
+        <div class="level-bar wl"><span>世界等级</span><b>{{worldLevel}}</b></div>
+        <div class="signature-box">{{signature}}</div>
+        <div class="stats">
+          <div class="stat-row">
+            <img class="stat-icon" src="{{_res_path}}img/card/icons/achievement.png" alt="">
+            <span class="stat-label">成就总数</span>
+            <b class="stat-value">{{achievementText}}</b>
+          </div>
+          <div class="stat-row">
+            <img class="stat-icon" src="{{_res_path}}img/card/icons/friendship.png" alt="">
+            <span class="stat-label">好感度已满的角色</span>
+            <b class="stat-value">{{friendshipText}}</b>
+          </div>
+          <div class="stat-row">
+            <img class="stat-icon" src="{{_res_path}}img/card/icons/abyss.png" alt="">
+            <span class="stat-label">深境螺旋</span>
+            {{if abyss.hasData}}
+            <span class="stat-value abyss-value"><span>{{abyss.floor}}</span>{{if abyss.stars}}<img class="abyss-star" src="{{_res_path}}img/card/icons/star.png" alt=""><span>{{abyss.stars}}</span>{{/if}}</span>
+            {{else}}
+            <b class="stat-value muted">{{abyss.text}}</b>
+            {{/if}}
+          </div>
+          <div class="stat-row">
+            <img class="stat-icon" src="{{_res_path}}img/card/icons/theater.png" alt="">
+            <span class="stat-label">幻想真境剧诗</span>
+            <b class="stat-value {{if theater.hasData}}small{{else}}muted{{/if}}">{{theater.text}}</b>
+          </div>
+          <div class="stat-row">
+            <img class="stat-icon" src="{{_res_path}}img/card/icons/stygian.png" alt="">
+            <span class="stat-label">幽境危战</span>
+            <b class="stat-value {{if stygian.hasData}}small{{else}}muted{{/if}}">{{stygian.text}}</b>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page right-page">
+      <div class="tabs">
+        <div class="tab active">角色展柜</div>
+        <div class="tab">名片</div>
+      </div>
+      {{if hasShowcase}}
+      <div class="showcase">
+        {{each avatars avatar}}
+        <article class="char-card rarity-{{avatar.star}}">
+          <div class="char-art">
+            <img class="char-face" src="{{avatar.faceUrl}}" alt="{{avatar.name}}" onerror="this.onerror=null;this.src='{{_res_path}}img/icon/paimon.png'">
+            <img class="element-icon" src="{{_res_path}}img/element/{{avatar.elem}}.png" alt="">
+            {{if avatar.constellation > 0}}
+            <span class="cons-badge">{{avatar.constellation}}命</span>
+            {{/if}}
+          </div>
+          <div class="char-level">Lv.{{avatar.level}}</div>
+        </article>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="empty-showcase">角色展柜暂未公开</div>
+      {{/if}}
+    </section>
+  </div>
+  <div class="ornaments" aria-hidden="true">
+    <img class="ornament lbl" src="{{_res_path}}img/card/corners/lbl.png" alt="">
+    <img class="ornament lbr" src="{{_res_path}}img/card/corners/lbr.png" alt="">
+    <img class="ornament rtl" src="{{_res_path}}img/card/corners/rtl.png" alt="">
+    <img class="ornament rtr" src="{{_res_path}}img/card/corners/rtr.png" alt="">
+    <img class="ornament rbl" src="{{_res_path}}img/card/corners/rbl.png" alt="">
+    <img class="ornament rbr" src="{{_res_path}}img/card/corners/rbr.png" alt="">
+  </div>
+</div>
+</body>
+</html>
