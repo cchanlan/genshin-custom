@@ -1,5 +1,5 @@
 import { runBalanceSession } from './balanceTransport.js'
-const order=['craft','expedition','daily_claim','battlepass','domain','realm_coin','realm_fetter','realm_resin','balance']
+const order=['craft','expedition','daily_claim','battlepass','mail_claim','domain','realm_coin','realm_fetter','realm_resin','balance']
 const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已中断，本轮已停止；新的独立指令将重新检查当前游戏状态。'})
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession,apiToken='',botId=''}={}) {

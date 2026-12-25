@@ -1,4 +1,5 @@
 import {runBattlePass} from './battlepassRoutineClient.js'
+import {runMailClaim} from './mailRoutineClient.js'
 import {runRealmCoin,runRealmFetter,runRealmResin} from './realmRoutineClient.js'
 import { refreshRoutineBalance } from './routineBalanceClient.js'
 import { createRoutineSession } from './routineSession.js'
@@ -17,7 +18,7 @@ import { loadBiliPcGameCredential } from './biliPcQrLogin.js'
 import { acquireBiliSession } from './biliSession.js'
 import { MISSING_TOKEN_MESSAGE, loadToken } from './apiTokenStore.js'
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const dailyKeys=['craft','expedition','daily','battlepass']
+const dailyKeys=['craft','expedition','daily','battlepass','mail']
 const realmKeys=['realmCoin','realmFetter','realmResin']
 const baseKeys=[...dailyKeys,...realmKeys,'balance']
 const allKeys=[...dailyKeys,'domain',...realmKeys,'balance']
@@ -57,11 +58,11 @@ async function capability(identity, domain=false) {
  try {
   const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info',botId:identity.selfId,apiToken:loadToken(identity.selfId),...(biliPc?{channel:'bilibili_pc',biliCredential:identity.biliCredential}: {})})
   if(String(r?.code||'').startsWith('auth_'))return {ok:false,message:r.message}
-  const ok=r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && (!domain || r.domainVersion>=1) && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.skipBackfillVersion>=1
+  const ok=r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && (!domain || r.domainVersion>=1) && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.mailClaimVersion===1 && r.skipBackfillVersion>=1
   return ok
  } catch { return false }
 }
-export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,battlepass:runBattlePass,domain:runDomainRoutine,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
+export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=delay,queue=runGameOperation,checkCredentials=checkRoutineCredentials,supports=capability,sessionFactory=createRoutineSession,actions={craft:craftResin,expedition:runExpedition,daily:runDailyCommission,battlepass:runBattlePass,mail:runMailClaim,domain:runDomainRoutine,realmCoin:runRealmCoin,realmFetter:runRealmFetter,realmResin:runRealmResin,balance:refreshRoutineBalance}}={}) {
  return async function run(identity,{onStart,onQueued,canContinue=async()=>true,recoveryOnly=false,invocation='',domain=null}={}) {
    let runKeys=allKeys
   const runStartedAt=clock()
@@ -96,7 +97,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    }
    if(record && allKeys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
     if(record?.domain&&(!Number.isInteger(record.domain.order)||record.domain.order<1||record.domain.order>10||!Number.isInteger(record.domain.dungeonId)||record.domain.dungeonId<=0))throw Error('invalid routine domain')
-   const requiredDaily=record?.version>=3||record?.steps?.battlepass?dailyKeys:dailyKeys.filter(k=>k!=='battlepass')
+   const requiredDaily=record?.version>=4?dailyKeys:record?.version>=3||record?.steps?.battlepass?dailyKeys.filter(k=>k!=='mail'):dailyKeys.filter(k=>!['battlepass','mail'].includes(k))
    if(record?.status==='completed'&&!requiredDaily.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
    // A balance read has no resource mutation; an interrupted read can be retried.
    if(record?.steps?.balance?.state==='pending')record.steps.balance.state='failed'
@@ -126,7 +127,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    if(!capabilityOk) return stopped(capabilityResult?.message||'游戏服务能力暂未确认，请稍后再试；本次未开始新步骤，已有进度保留。')
    if(!unresolved && await canContinue()===false) return stopped('账号或自动设置已变更，本次未开始新步骤。')
    if(await onStart?.(!!unresolved)===false) return stopped('操作提示发送失败，本次未开始新步骤。')
-   const freshRecord=()=>({version:3,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,domain:effectiveDomain?{order:Number(effectiveDomain.order),dungeonId:Number(effectiveDomain.dungeonId),name:String(effectiveDomain.name||'')}:null,invocations:invocation?[invocation]:[]})
+   const freshRecord=()=>({version:4,uid:String(identity.uid),owner:String(identity.owner),day:gameDay(clock()),runId:crypto.randomBytes(16).toString('hex'),startedAt:clock(),updatedAt:clock(),status:'running',steps:{},previousConnectionAt,domain:effectiveDomain?{order:Number(effectiveDomain.order),dungeonId:Number(effectiveDomain.dungeonId),name:String(effectiveDomain.name||'')}:null,invocations:invocation?[invocation]:[]})
    if(record&&freshCycle){await store.archive(id,record);record=freshRecord()}
    if(!record)record=freshRecord()
    record.message=''

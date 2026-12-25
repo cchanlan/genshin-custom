@@ -66,10 +66,10 @@ test('daily help names B服 routine, optional domain and all steps',()=>{
  const daily=gsHelpData('daily'),main=gsHelpData()
  const routine=daily.groups[0].entries.find(entry=>entry.command==='#原神一条龙')
  assert.match(routine.description,/官服 \/ B服均可/)
- assert.match(routine.description,/纪行任务经验/)
+ assert.match(routine.description,/纪行任务经验/);assert.match(routine.description,/邮件附件/)
  assert.match(routine.aliases,/#B服扫码登录/)
  assert.match(daily.tips.join('\n'),/B服扫码账号都可执行一条龙/)
- assert.match(daily.tips.join('\n'),/八步/);assert.match(daily.tips.join('\n'),/#原神一条龙秘境\+8/);assert.match(daily.tips.join('\n'),/5～8分钟/)
+ assert.match(daily.tips.join('\n'),/九步/);assert.match(daily.tips.join('\n'),/#原神一条龙秘境\+8/);assert.match(daily.tips.join('\n'),/5～8分钟/)
  assert.equal(main.modules.find(module=>module.id==='daily').description,'余额、合成与一条龙（可选秘境）')
 })
 test('interactive bind UID entry points retained outside registered rules',async()=>{

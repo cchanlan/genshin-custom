@@ -15,6 +15,6 @@ export function routineReport(record,now=Date.now()) {
   balanceNote:hasBalance?'任务结束后的当前持有量':'余额尚未更新，已确认的日常进度仍会保留',
   condensed:crafted===null?'—':String(crafted),resin:crafted===null?'—':String(crafted*60),
   note:record.message||'愿此行，终抵群星。',
-  rows:routineStepEntries(record).map(([key,name],i)=>{const s=record.steps?.[key];return {number:'0'+(i+1),name,state:s?.state==='done'?'已确认':s?.state==='pending'?'待核实':s?.state==='failed'?'未完成':'未执行',className:s?.state==='done'?'done':s?.state==='pending'?'pending':'waiting',message:s?.message||'等待前序步骤完成',time:s?.finishedAt?displayTime(s.finishedAt).split(' ').pop():'—'}})
+  rows:routineStepEntries(record).map(([key,name],i)=>{const s=record.steps?.[key];return {number:String(i+1).padStart(2,'0'),name,state:s?.state==='done'?'已确认':s?.state==='pending'?'待核实':s?.state==='failed'?'未完成':'未执行',className:s?.state==='done'?'done':s?.state==='pending'?'pending':'waiting',message:s?.message||'等待前序步骤完成',time:s?.finishedAt?displayTime(s.finishedAt).split(' ').pop():'—'}})
  }
 }

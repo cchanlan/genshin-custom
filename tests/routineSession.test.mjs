@@ -76,8 +76,8 @@ test('final balance shares the existing login and can also be the only resumed s
 })
 test('domain step shares the same transport and carries target fields',async()=>{
  const descriptors=[],s=createRoutineSession({transport:async o=>{let step=o.routineStep;while(step){descriptors.push(step);step=await o.onRoutineStep({step,result:{completed:true}})}}});await s.request({...req('domain','d'),domainOrder:8,dungeonId:4690});await s.close();assert.equal(descriptors[0].domainOrder,8);assert.equal(descriptors[0].dungeonId,4690)})
-test('eight fresh steps share one transport, including independent realm receipts',async()=>{
- const f=fake(),s=createRoutineSession(f),modes=['craft','expedition','daily_claim','battlepass','realm_coin','realm_fetter','realm_resin','balance']
+test('nine fresh steps share one transport, including independent realm receipts',async()=>{
+ const f=fake(),s=createRoutineSession(f),modes=['craft','expedition','daily_claim','battlepass','mail_claim','realm_coin','realm_fetter','realm_resin','balance']
  for(const [i,mode]of modes.entries())assert.equal((await s.request(req(mode,String(i+1)))).completed,true)
  await s.close();assert.deepEqual(f.calls,['routine']);assert.deepEqual(f.steps,modes)
 })

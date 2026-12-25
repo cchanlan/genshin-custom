@@ -5,7 +5,7 @@ import {stepComplete,stepNames} from '../model/genshinRoutine.js'
 import {createRoutineSession} from '../model/routineSession.js'
 const uid='100000001',base={uid,mode:'battlepass',claimed:0,mutationRequests:0,proof:'current_snapshot',completed:true,status:'empty'}
 test('mission step follows commissions and precedes realm, with no new command aliases',()=>{
- const keys=Object.keys(stepNames);assert.equal(keys.length,9);assert.equal(keys.indexOf('battlepass'),keys.indexOf('daily')+1);assert.equal(keys.indexOf('domain'),keys.indexOf('battlepass')+1);assert.equal(keys.indexOf('realmCoin'),keys.indexOf('domain')+1)
+ const keys=Object.keys(stepNames);assert.equal(keys.length,10);assert.equal(keys.indexOf('battlepass'),keys.indexOf('daily')+1);assert.equal(keys.indexOf('mail'),keys.indexOf('battlepass')+1);assert.equal(keys.indexOf('domain'),keys.indexOf('mail')+1);assert.equal(keys.indexOf('realmCoin'),keys.indexOf('domain')+1)
 })
 test('empty and inactive require current snapshot and no mutation',()=>{
  assert.ok(validBattlePassResult(base,uid));assert.ok(stepComplete('battlepass',base));assert.match(battlePassText(base),/暂无/)
@@ -24,6 +24,6 @@ test('unknown and rejected results cannot be classified as completed',()=>{
 test('commission -> mission XP -> realm continue in the very same transport',async()=>{
  let calls=0,steps=[]
  const s=createRoutineSession({transport:async o=>{calls++;let step=o.routineStep;while(step){steps.push(step.mode);step=await o.onRoutineStep({step,result:{completed:true}})}return {completed:true}}})
- for(const [i,mode]of ['daily_claim','battlepass','realm_coin'].entries())assert.equal((await s.request({mode,uid,owner:'7',requestId:String(i+1).repeat(64)})).completed,true)
- await s.close();assert.equal(calls,1);assert.deepEqual(steps,['daily_claim','battlepass','realm_coin'])
+ for(const [i,mode]of ['daily_claim','battlepass','mail_claim','realm_coin'].entries())assert.equal((await s.request({mode,uid,owner:'7',requestId:String(i+1).repeat(64)})).completed,true)
+ await s.close();assert.equal(calls,1);assert.deepEqual(steps,['daily_claim','battlepass','mail_claim','realm_coin'])
 })

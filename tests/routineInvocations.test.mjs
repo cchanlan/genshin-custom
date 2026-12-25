@@ -7,7 +7,7 @@ import {createRoutineRunner} from '../model/genshinRoutineClient.js'
 import {routineStore} from '../model/genshinRoutineStore.js'
 import {gameDay} from '../model/genshinRoutine.js'
 const id={uid:'100000001',owner:'7',userId:'42',ck:'PRIVATE',device:'PRIVATE-DEVICE'}
-const order=['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','balance']
+const order=['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance']
 function fixture(options={}){
  let current=options.record,now=Date.parse('2026-12-15T09:00:00+08:00'),waits=[]
  const calls=[],archives=[],invocations=new Map()
@@ -17,6 +17,7 @@ function fixture(options={}){
   if(name==='expedition')return {uid:id.uid,claimed:2,redispatched:2,status:'completed',completed:true}
   if(name==='daily')return {uid:id.uid,status:'already_done',completed:true,crafted:0,stages:0,bonus:false,day:gameDay(now)}
   if(name==='battlepass')return {uid:id.uid,mode:'battlepass',status:'empty',completed:true,claimed:0,mutationRequests:0,proof:'current_snapshot',day:gameDay(now)}
+  if(name==='mail')return {uid:id.uid,mode:'mail_claim',status:'empty',completed:true,claimed:0,mutationRequests:0,proof:'current_snapshot'}
   if(name==='balance')return {uid:id.uid,status:'completed',completed:true,queried_at:new Date().toISOString(),primary_store_snapshot_seen:true,balances:{primogems:0,mora:1000,intertwined_fate:0,acquaint_fate:0}}
   return {uid:id.uid,mode:{realmCoin:'realm_coin',realmFetter:'realm_fetter',realmResin:'realm_resin'}[name],claimed:0,purchased:0,mutationRequests:0,completed:true,status:name==='realmResin'?'skipped':'empty',...(name==='realmResin'?{reason:'weekly_limit'}:{})}
  }
@@ -29,13 +30,13 @@ function fixture(options={}){
  const runner=createRoutineRunner({store,clock:()=>now,sleep:async ms=>{now+=ms;waits.push(ms)},queue:async(_,fn)=>fn(),actions,checkCredentials:async()=>'',supports:async()=>true,sessionFactory:()=>({canContinue:()=>true,close:async()=>{}})})
  return {run:runner,store,calls,archives,waits,get record(){return current},advance:ms=>now+=ms}
 }
-test('every independent invocation repeats all eight checks and creates fresh transaction keys',async()=>{
+test('every independent invocation repeats all nine checks and creates fresh transaction keys',async()=>{
  const f=fixture();const first=await f.run(id,{invocation:'manual-1'}),second=await f.run(id,{invocation:'manual-2'})
  assert.equal(second.status,'completed');assert.notEqual(first.runId,second.runId);assert.deepEqual(f.calls.map(c=>c.name),[...order,...order]);assert.equal(f.archives.length,1)
  for(const name of order)assert.notEqual(first.steps[name].eventKey,second.steps[name].eventKey)
 })
 test('anonymous internal runs are fresh rather than a daily replay',async()=>{
- const f=fixture();await f.run(id);await f.run(id);assert.equal(f.calls.length,16)
+ const f=fixture();await f.run(id);await f.run(id);assert.equal(f.calls.length,18)
 })
 test('duplicate current and older messages reuse their own report, never a new login',async()=>{
  const f=fixture(),a=await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const before=f.calls.length
@@ -58,12 +59,12 @@ test('a new command executes a full new cycle without first querying the old cra
 })
 test('partial expeditions do not block a new cycle from checking current state',async()=>{
  const f=fixture({action:async name=>name==='expedition'?{status:'partial',completed:false,claimed:1,redispatched:0}:null})
- await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const cycle=['craft','expedition','daily','battlepass','realmCoin','realmFetter','realmResin','expedition','balance'];assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...cycle.map((n,i)=>[n,i===7]),...cycle.map((n,i)=>[n,i===7])])
+ await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const cycle=['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','expedition','balance'];assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...cycle.map((n,i)=>[n,i===8]),...cycle.map((n,i)=>[n,i===8])])
 })
 test('recovery-only never opens a fresh cycle after reconciliation',async()=>{
  let unknown=true;const f=fixture({action:async name=>{if(name==='craft'&&unknown)return {status:'unknown',completed:false}}})
  await f.run(id,{invocation:'a'});unknown=false;const r=await f.run(id,{invocation:'b',recoveryOnly:true})
- assert.equal(f.calls.length,10);assert.equal(f.calls[9].check,true);assert.equal(r.status,'completed')
+ assert.equal(f.calls.length,11);assert.equal(f.calls[10].check,true);assert.equal(r.status,'completed')
 })
 test('a saved no-completed expedition does not suppress future completed expeditions',async()=>{
  let fresh=false;const f=fixture({action:async name=>name==='expedition'&&!fresh?{uid:id.uid,status:'no_completed',completed:true,claimed:0,redispatched:0}:null})
@@ -87,7 +88,7 @@ test('persistent invocation reports and per-run history survive process recreati
 test('duplicate pending message replays its report, while every new trigger opts into freshCycle',async()=>{
  const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
  const a=await f.run(id,{invocation:'a'}),again=await f.run(id,{invocation:'a'})
- assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,9)
- await f.run(id,{invocation:'b'});assert.equal(f.calls.length,18);assert.equal(f.archives.length,1)
+ assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,10)
+ await f.run(id,{invocation:'b'});assert.equal(f.calls.length,20);assert.equal(f.archives.length,1)
  assert.equal(f.archives[0].steps.craft.state,'pending')
 })
