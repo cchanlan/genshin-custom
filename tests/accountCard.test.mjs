@@ -9,6 +9,11 @@ import {
   parseCardUid,
   validPanelUid,
 } from "../model/accountCardFormat.js"
+import { DEFAULT_CARD_API } from "../model/cardConfig.js"
+
+test("卡片默认面板地址", () => {
+  assert.equal(DEFAULT_CARD_API, "http://123.207.244.165:668")
+})
 
 test("卡片指令解析 UID 并拒绝其他指令", () => {
   assert.deepEqual(parseCardUid("#卡片"), { matched: true, uid: "" })

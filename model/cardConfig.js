@@ -2,7 +2,7 @@ import fs from "node:fs"
 import { fileURLToPath } from "node:url"
 import YAML from "yaml"
 
-export const DEFAULT_CARD_API = "http://127.0.0.1:6874"
+export const DEFAULT_CARD_API = "http://123.207.244.165:668"
 const defaults = new URL("../defSet/bot/card.yaml", import.meta.url)
 const local = new URL("../config/bot.card.yaml", import.meta.url)
 

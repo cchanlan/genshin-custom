@@ -39,8 +39,8 @@ export function supportGuoba() {
           field: 'panelApiUrl',
           label: '卡片面板服务地址',
           component: 'Input',
-          bottomHelpMessage: '供 #卡片 查询公开资料与角色展柜；默认连接同机 6874 的原神社交面板服务。',
-          componentProps: { placeholder: 'http://127.0.0.1:6874' },
+          bottomHelpMessage: '供 #卡片 查询公开资料与角色展柜；默认使用配置的面板服务地址。',
+          componentProps: { placeholder: 'http://123.207.244.165:668' },
         },
       ],
       getConfigData() {

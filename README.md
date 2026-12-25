@@ -72,11 +72,11 @@ git -C plugins/genshin pull --ff-only
 
 默认余额服务主入口会自动对 Cloudflare 边缘 IP 测速选优、缓存并在异常时切换；可在锅巴「Cloudflare优选IP」或 `config/bot.balance.yaml` 的 `cfPreferredIps` 自定义，留空自动，填 `off` 关闭。
 
-`#卡片` 默认连接本机原神社交面板服务 `http://127.0.0.1:6874`。需要更换时，在锅巴「卡片面板服务地址」修改，或新建 `config/bot.card.yaml`；该服务只负责公开资料查询，不保存登录凭据。
+`#卡片` 默认连接原神社交面板服务 `http://123.207.244.165:668`。需要更换时，在锅巴「卡片面板服务地址」修改，或新建 `config/bot.card.yaml`；该服务只负责公开资料查询，不保存登录凭据。
 
 | 配置项 | 默认值 | 用途 |
 | --- | --- | --- |
-| `config/bot.card.yaml` 的 `apiUrl` | `http://127.0.0.1:6874` | `#卡片` 查询使用的原神社交面板服务地址 |
+| `config/bot.card.yaml` 的 `apiUrl` | `http://123.207.244.165:668` | `#卡片` 查询使用的原神社交面板服务地址 |
 
 | 想做什么 | 常用指令 |
 | --- | --- |
