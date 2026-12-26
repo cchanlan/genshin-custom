@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import YAML from 'yaml'
 import { readGameCredentials, isLoginUserId } from '../model/gameCredentials.js'
+import { eventUserId } from '../model/queryIdentity.js'
 
 const args = { userId: '42', uid: '102515702', owner: '7', game: 'gs', ck: 'ltuid_v2=7;ltmid_v2=test-mid;ltoken_v2=fresh-ltoken;' }
 const entry = { uid: args.uid, userId: '42', stuid: '7', stoken: 'v2_test-ticket', mid: 'test-mid', ltoken: 'fresh-ltoken' }
@@ -102,12 +103,13 @@ test('ctrlcvs 旧单条、同 UID 与同通行证校验，绝不借另一角色�
 }))
 test('QQBot 的群、频道、Windows 标识按原名读，已证实绑定时才提供子账号查找键', () => harness(async ({ write, read }) => {
   const open = '0123456789ABCDEF0123456789ABCDEF'
-  for (const actor of ['qg_' + open, 'Bot42\uf03a' + open, ...(process.platform === 'win32' ? [] : ['Bot42:' + open])]) {
+  for (const actor of ['qg_' + open, 'Bot42!' + open, 'Bot42\uf03a' + open, ...(process.platform === 'win32' ? [] : ['Bot42:' + open])]) {
     await write(`plugins/xiaoyao-cvs-plugin/data/yaml/${actor}.yaml`, { [args.uid]: { ...entry, userId:actor } })
     assert.equal((await read({ userId:actor })).stuid, '7'); assert.equal(await read(), null)
     assert.equal((await read({ loginUserId:actor })).stuid, '7'); assert.equal(await read({ loginUserId:actor, owner:'8' }), null)
   }
   assert.equal(isLoginUserId('Bot42:' + open, 'win32'), false)
+  assert.equal(isLoginUserId('Bot42!' + open, 'win32'), true)
   assert.equal(isLoginUserId('Bot42\uf03a' + open, 'win32'), true)
   for (const key of ['../42', 'x/y', 'x\\y', 'x::y', 'x.yaml', 'x\n', 'x'.repeat(181)]) assert.equal(isLoginUserId(key), false)
 }))
@@ -117,22 +119,37 @@ test('ctrlcvs v2 CK 双写 ltoken 前缀仅用于挑选本人当前扫码，缺 
   await legacy({ ...entry, mid:undefined }); assert.equal(await read({ ck:'ltmid_v2=test-mid;', game:'sr' }), null)
 }))
 
-test('官机自定义机器人前缀保留原名，禁止路径、控制字符与不合法OpenID', () => {
+test('官机自定义标识保留原名，兼容分隔符并禁止路径与控制字符', () => {
   for (const prefix of ['官机.1', '官机(一)', '官机+1', '官 机', 'bot[1]', 'bot{1}', 'bot$1', 'bot^1']) {
-    assert.equal(isLoginUserId(prefix + ':OPENID_123-456', 'linux'), true)
+    for (const sep of [':', '!', '\uf03a']) assert.equal(isLoginUserId(prefix + sep + 'OPENID_123-456', 'linux'), true)
+    assert.equal(isLoginUserId(prefix + '!OPENID_123-456', 'win32'), true)
     assert.equal(isLoginUserId(prefix + '\uf03aOPENID_123-456', 'win32'), true)
     assert.equal(isLoginUserId(prefix + ':OPENID_123-456', 'win32'), false)
   }
-  for (const actor of ['', '.', '..', '../42', 'x/y:ID', 'x\\y:ID', 'x::ID', 'x:ID:ID', 'x:bad.id',
+  assert.equal(isLoginUserId('Bot42!OPENID_123-456', 'linux'), true)
+  assert.equal(isLoginUserId('Bot42!OPENID_123-456', 'win32'), true)
+  assert.equal(isLoginUserId('Bot42|OPEN_ID', 'linux'), true)
+  assert.equal(isLoginUserId('Bot42|OPEN_ID', 'win32'), false)
+  assert.equal(isLoginUserId('Bot42:ID:extra', 'linux'), false)
+  assert.equal(isLoginUserId('x:bad.id', 'linux'), false)
+  for (const actor of ['', '.', '..', '../42', 'x/y:ID', 'x\\y:ID', 'x::ID', 'x!',
     'x\n:ID', 'x\r:ID', 'x\0:ID', 'x\u007f:ID', 'x\u202e:ID', 'x\u2028:ID', 'x\ud800:ID',
-    '.:ID', '..:ID', ' bot:ID', 'bot :ID', 'bot.:ID', 'x*:ID', 'x?:ID', 'x|:ID', 'x<:ID',
-    'x>:ID', 'x":ID', 'x'.repeat(181), '官'.repeat(60)+':ID']) {
+    '.:ID', '..:ID', ' bot:ID', 'bot :ID', 'bot.:ID', 'x.yaml', 'x:bad.id',
+    'x'.repeat(181), '官'.repeat(60)+':ID', '[object Object]']) {
     assert.equal(isLoginUserId(actor, 'linux'), false, JSON.stringify(actor))
   }
+  for (const actor of ['x*:ID','x?:ID','x|:ID','x<:ID','x>:ID','x":ID']) assert.equal(isLoginUserId(actor,'win32'), false, actor)
   for (const actor of ['con','PRN','aux','NUL','com1','LPT9']) assert.equal(isLoginUserId(actor,'win32'), false)
   assert.equal(isLoginUserId('x'.repeat(177)+':ID','linux'), true)
   assert.equal(isLoginUserId(42), true); assert.equal(isLoginUserId(1.5), false)
   for (const actor of [null,undefined,{},42n]) assert.equal(isLoginUserId(actor),false)
+})
+
+test('官机事件缺少顶层 user_id 时从 sender/author 读取原标识', () => {
+  assert.equal(eventUserId({ sender: { user_id: 'Bot42!OPENID' } }), 'Bot42!OPENID')
+  assert.equal(eventUserId({ sender: { member_openid: 'OPENID_123' } }), 'OPENID_123')
+  assert.equal(eventUserId({ user_id: 'Bot42!OPENID', sender: { user_openid: 'other' } }), 'Bot42!OPENID')
+  assert.equal(eventUserId({ user_id: '[object Object]', author: { id: 'OPENID_456' } }), 'OPENID_456')
 })
 
 test('官机特殊前缀精确匹配Lotus档名，正则元字符不会读相似账号档案', () => harness(async ({lotus,read}) => {

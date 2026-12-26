@@ -8,6 +8,7 @@ import {domainData,domainText,parseDomainReply} from '../model/genshinDomain.js'
 import {runGenshinRoutine,checkRoutineCredentials} from '../model/genshinRoutineClient.js'
 import {createRoutineScheduler} from '../model/genshinRoutineSchedule.js'
 import {routineStore} from '../model/genshinRoutineStore.js'
+import {eventUserId} from '../model/queryIdentity.js'
 import {routineReport} from '../model/genshinRoutineReport.js'
 
 export class genshinRoutine extends plugin {
@@ -46,7 +47,7 @@ export class genshinRoutine extends plugin {
    await this.pickDomain();return true
   }
   if(command.action==='invalid'){await this.reply(command.message||'指令格式不正确，请发送 #原神日常 查看用法。');return true}
-  const target={selfId:String(e.self_id||e.bot?.uin||''),senderId:String(e.user_id),groupId:e.isGroup?String(e.group_id):''}
+  const target={selfId:String(e.self_id||e.bot?.uin||''),senderId:String(eventUserId(e)),groupId:e.isGroup?String(e.group_id):''}
   if(command.action==='disable'){
    const previous=await this.scheduler.disable(target)
    await this.reply(previous?'已关闭原神自动一条龙。正在执行的步骤会先核实结果，再停止后续步骤。':'当前没有开启原神自动一条龙。');return true
@@ -73,7 +74,7 @@ export class genshinRoutine extends plugin {
   const error=await checkRoutineCredentials(identity,!!command.domain)
   if(error){await this.reply(error);return true}
   const messageId=e.message_id??e.msg_id??e.seq
-  const invocation=messageId==null?'manual:'+crypto.randomBytes(16).toString('hex'):[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
+  const invocation=messageId==null?'manual:'+crypto.randomBytes(16).toString('hex'):[e.self_id||'',e.group_id||'private',eventUserId(e),messageId].join(':')
   const record=await runGenshinRoutine(identity,{invocation,domain:command.domain,onStart:recovering=>this.reply(this.warning(recovering,command.domain)),onQueued:position=>this.reply('一条龙已加入游戏操作队列，当前排第 '+position+' 位。'),canContinue:async()=>{const current=await this.identity(e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId}})
   await this.report(record,msg=>this.reply(msg));return true
  }
@@ -102,7 +103,7 @@ export class genshinRoutine extends plugin {
   const error=await checkRoutineCredentials(identity,true)
   if(error){await this.reply(error);return true}
   const messageId=e.message_id??e.msg_id??e.seq
-  const invocation=messageId==null?'manual:'+crypto.randomBytes(16).toString('hex'):[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
+  const invocation=messageId==null?'manual:'+crypto.randomBytes(16).toString('hex'):[e.self_id||'',e.group_id||'private',eventUserId(e),messageId].join(':')
   const record=await runGenshinRoutine(identity,{invocation,domain,onStart:recovering=>this.reply(this.warning(recovering,domain)),onQueued:position=>this.reply('一条龙已加入游戏操作队列，当前排第 '+position+' 位。'),canContinue:async()=>{const current=await this.identity(e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId}})
   await this.report(record,msg=>this.reply(msg));return true
  }

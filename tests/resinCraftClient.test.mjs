@@ -55,8 +55,8 @@ test('failed recovery notification cannot declare the original request unsent',(
  const r=await run({...args,checkOnly:true,onCheck:()=>false});assert.equal(r.status,'unknown');assert.equal(calls.length,0)
 }))
 
-for (const prefix of ['测试官机.1', '测试官机(一)', '测试 官机+1']) {
- const actor=prefix+(process.platform==='win32'?'\uf03a':':')+'OPENID123'
+for (const prefix of ['测试官机.1', '测试官机(一)', '测试 官机+1']) for (const sep of ['!', process.platform==='win32'?'\uf03a':':']) {
+ const actor=prefix+sep+'OPENID123'
  test('官机自定义前缀不误报未绑定：' + actor, () => harness(async ({run,calls}) => {
   const entry={uid:args.uid,userId:actor,stuid:args.owner,stoken:'fake-ticket',mid:'fake-mid'}
   await fs.writeFile('plugins/xiaoyao-cvs-plugin/data/yaml/'+actor+'.yaml',YAML.stringify({[args.uid]:entry}))

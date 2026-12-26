@@ -11,6 +11,7 @@ import MysUser from "./MysUser.js"
 import MysUtil from "./MysUtil.js"
 import { UserDB } from "../db/index.js"
 import { Data } from "#miao"
+import { eventUserId } from '../queryIdentity.js'
 
 export default class NoteUser extends BaseModel {
   constructor(qq) {
@@ -82,17 +83,18 @@ export default class NoteUser extends BaseModel {
    * @returns {Promise<NoteUser|*>}
    */
   static async create(qq, db = false) {
-    // 兼容处理传入e
-    if (qq && qq.user_id) {
+    // 兼容处理传入e；官机事件可能把发送者放在 sender/author 中
+    if (qq && typeof qq === 'object' && (qq.user_id || qq.originalUserId || qq.sender || qq.author || qq.raw_event || qq.raw)) {
       let e = qq
-      let id = e.originalUserId || e.user_id
-      let mainId = await redis.get(`Yz:NoteUser:mainId:${e.user_id}`)
+      const sender = eventUserId(e)
+      let id = e.originalUserId || sender
+      let mainId = id ? await redis.get(`Yz:NoteUser:mainId:${id}`) : null
       if (mainId) {
         id = mainId
         e.mainUserId = mainId
-        e.originalUserId = e.originalUserId || e.user_id
+        e.originalUserId = e.originalUserId || sender
       }
-      let user = await NoteUser.create(id)
+      let user = await NoteUser.create(id || '')
       e.user = user
       return user
     }

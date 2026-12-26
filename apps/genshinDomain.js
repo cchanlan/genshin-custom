@@ -7,6 +7,7 @@ import {buildDomainDropReport} from '../model/genshinDomainReport.js'
 import {craftIdentity} from '../model/resinCraft.js'
 import {runDomain} from '../model/domainRunClient.js'
 import {loadBiliPcGameCredential} from '../model/biliPcQrLogin.js'
+import {eventUserId} from '../model/queryIdentity.js'
 
 const guideTpl = fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url))
 const reportTpl = fileURLToPath(new URL('../resources/html/genshinDomain/report.html',import.meta.url))
@@ -46,7 +47,7 @@ export class genshinDomain extends plugin {
    catch(error){await this.reply(error?.message||'B服扫码授权读取失败，请重新发送 #B服扫码登录。');return true}
   }
   const e=this.e||{},messageId=e.message_id??e.msg_id??e.seq
-  const eventKey=messageId==null?'':[e.self_id||'',e.group_id||'private',e.user_id,messageId].join(':')
+  const eventKey=messageId==null?'':[e.self_id||'',e.group_id||'private',eventUserId(e),messageId].join(':')
   const result=await runDomain({...identity,domain:command.domain,count:requestedCount,eventKey,
    onStart:()=>this.reply('注意：原神秘境会登录游戏，可能使同账号正在游玩的《原神》下线。\n将刷取「'+command.domain.name+'」（秘境 '+command.domain.dungeonId+'）'+(requestedCount===null?'，先检查背包浓缩树脂，有几个刷几个（最多5次）。':' '+requestedCount+' 次，共需浓缩树脂 '+requestedCount+' 个。')+'\n开始前会先检查背包中的浓缩树脂，不足时不会进入秘境。'),
    onQueued:position=>this.reply('已加入游戏操作队列，当前排第 '+position+' 位。'),

@@ -19,12 +19,17 @@ const token = value => typeof value === 'string' && value.length <= 8192 && /^[^
 export function isLoginUserId(value, platform = process.platform) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) return false
   const key = String(value)
-  if (!key || Buffer.byteLength(key) > 180 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>"/\\|?*]/u.test(key)) return false
-  if (platform === 'win32' && (key.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(key))) return false
-  // Bare accounts keep the established grammar. Only the adapter's bot prefix
-  // may contain filename-safe punctuation; keep the OpenID and namespace intact.
+  if (!key || Buffer.byteLength(key) > 180 || /^\[object\s+.+\]$/u.test(key)) return false
+  // Adapter prefixes may contain display-name punctuation; the identifier after
+  // it stays to a literal file-safe OpenID grammar. QQBot deployments have used
+  // ':', U+F03A and custom separators such as '!' (POSIX also allows '|').
+  const unsafe = platform === 'win32'
+    ? /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>:"/\\|?*]/u
+    : /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}/\\]/u
+  if (unsafe.test(key) || key.trim() !== key || key.endsWith('.')) return false
+  if (platform === 'win32' && /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(key)) return false
   if (/^[\p{L}\p{N}_-]+$/u.test(key)) return true
-  const namespaced = /^([^:\uf03a]+)[:\uf03a]([A-Za-z0-9_-]+)$/u.exec(key)
+  const namespaced = /^([^:!|\uf03a]+)[:!|\uf03a]([A-Za-z0-9_-]+)$/u.exec(key)
   return !!namespaced && !/^\.{1,2}$/.test(namespaced[1]) && namespaced[1].trim() === namespaced[1] && !namespaced[1].endsWith('.')
 }
 const currentLt = fields => text(fields.ltoken_v2 || fields.ltoken).replace(/^ltoken=/, '')
