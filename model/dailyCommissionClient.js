@@ -87,7 +87,7 @@ export async function runDailyCommission({ uid, owner, ck, device, userId, login
       dispatched = true
       let result = await session({ apiUrl, uid, owner, device, ...(biliPc ? { channel: 'bilibili_pc', biliCredential, credentials: { biliPc: true, biliCredential } } : { credentials: { ck, entry } }), freshCycle, mode: checking ? 'daily_claim_status' : 'daily_claim', requestId })
       // Recover only the persisted original operation; never repeat claim or dispatch.
-      if (!checking && (!validDailyResult(result, uid, requestId) || result.status === 'unknown')) {
+      if (!checking && !(freshCycle && actionToken && isGameOperationOwner('gs:'+identity,actionToken)) && (!validDailyResult(result, uid, requestId) || result.status === 'unknown')) {
         for (const waitMs of [300, 800, 1500]) {
           await new Promise(resolve => setTimeout(resolve, waitMs))
           result = await session({ apiUrl, uid, owner, device, ...(biliPc ? { channel: 'bilibili_pc', biliCredential, credentials: { biliPc: true, biliCredential } } : { credentials: { ck, entry } }), mode: 'daily_claim_status', requestId })

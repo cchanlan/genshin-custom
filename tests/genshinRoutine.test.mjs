@@ -196,13 +196,13 @@ test('safe lack of materials does not block later independent steps and is retri
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','craft','balance']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.craft.attempt,2);assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
  const resumed=fixture({record:r,results:{craft:progressResult(0,'daily_done')}});const done=await resumed.run(identity);assert.equal(done.status,'completed');assert.deepEqual(resumed.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance'])
 })
-test('unknown craft is skipped and only its original receipt is checked at the end',async()=>{
- const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','craft','balance']);assert.equal(f.calls[8].options.checkOnly,true);assert.equal(r.steps.craft.state,'pending');assert.equal(r.steps.craft.attempt,1);assert.equal(r.steps.balance.state,'done');assert.match(r.message,/浓缩树脂/)
+test('unknown craft is checked once immediately after expedition',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','craft','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance']);assert.equal(f.calls[2].options.checkOnly,true);assert.equal(r.steps.craft.state,'pending');assert.equal(r.steps.craft.attempt,1);assert.equal(r.steps.balance.state,'done');assert.match(r.message,/浓缩树脂/)
 })
 test('uncertain mission XP is skipped, later steps continue, and one backfill completes it',async()=>{
  let passes=0
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{battlepass:()=>++passes===1?{uid:identity.uid,mode:'battlepass',completed:false,status:'unknown',claimed:0,mutationRequests:1,proof:'request_journaled'}:{...ok.battlepass,day:gameDay(f.now)}}})
- const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','battlepass','balance']);assert.equal(r.steps.battlepass.state,'done');assert.equal(r.steps.battlepass.attempt,1);assert.equal(r.steps.realmCoin.state,'done');assert.equal(r.steps.balance.state,'done')
+ const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','battlepass','realmCoin','realmFetter','realmResin','balance']);assert.equal(r.steps.battlepass.state,'done');assert.equal(r.steps.battlepass.attempt,1);assert.equal(r.steps.realmCoin.state,'done');assert.equal(r.steps.balance.state,'done')
  const backfill=f.calls.filter(x=>x.name==='battlepass');assert.equal(backfill.length,2);assert.equal(backfill[0].options.eventKey,backfill[1].options.eventKey);assert.equal(backfill[1].options.checkOnly,true);assert.equal(backfill[1].options.freshCycle,false)
 })
 test('manual rerun starts at craft instead of resuming any old step',async()=>{
@@ -370,4 +370,16 @@ test('a failed balance read gets one bounded retry',async()=>{
  let reads=0
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{balance:()=>++reads===1?{uid:identity.uid,completed:false,status:'not_sent'}:ok.balance}})
  assert.equal((await f.run(identity)).status,'completed');assert.equal(reads,2)
+})
+
+
+test('pending mail, coin and weekly resin: intervening step then check, never a new mutation',async()=>{
+ const unknown={status:'unknown',completed:false,mutationRequests:1}
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{mail:unknown,realmCoin:unknown,realmResin:unknown}})
+ const result=await f.run(identity)
+ assert.deepEqual(f.calls.map(x=>x.name+(x.options.checkOnly?'?':'')),['craft','expedition','daily','battlepass','mail','realmCoin','mail?','realmFetter','realmCoin?','realmResin','balance','realmResin?'])
+ for(const step of ['mail','realmCoin','realmResin']){
+  const [start,check]=f.calls.filter(x=>x.name===step);assert.equal(check.options.eventKey,start.options.eventKey);assert.equal(check.options.freshCycle,false);assert.equal(result.steps[step].attempt,1)
+ }
+ assert.equal(result.status,'pending');assert.equal(result.steps.balance.state,'done');assert.match(result.steps.mail.message,/已核查/)
 })

@@ -87,7 +87,7 @@ export async function runExpedition({ uid, owner, ck, device, userId, loginUserI
       dispatched = true
       let result = await session({ apiUrl, uid, owner, device, ...(biliPc ? { channel: 'bilibili_pc', biliCredential, credentials: { biliPc: true, biliCredential } } : { credentials: { ck, entry } }), freshCycle, mode: checking ? 'expedition_status' : 'expedition', requestId })
       // Recover only the persisted original operation; never repeat claim or dispatch.
-      if (!checking && (!validExpeditionResult(result, uid, requestId) || result.status === 'unknown')) {
+      if (!checking && !(freshCycle && actionToken && isGameOperationOwner('gs:'+identity,actionToken)) && (!validExpeditionResult(result, uid, requestId) || result.status === 'unknown')) {
         for (const waitMs of [300, 800, 1500]) {
           await new Promise(resolve => setTimeout(resolve, waitMs))
           result = await session({ apiUrl, uid, owner, device, ...(biliPc ? { channel: 'bilibili_pc', biliCredential, credentials: { biliPc: true, biliCredential } } : { credentials: { ck, entry } }), mode: 'expedition_status', requestId })

@@ -26,7 +26,7 @@ export async function runDomainRoutine(o) {
  try{
   if(!await beforeConnect())return fail('本人登录凭据已变更，本次未开始原神秘境。',checkOnly)
   if(!checkOnly&&await beforeDispatch?.()===false)return fail('本次已停止，未开始原神秘境。')
-  const value=await sessionTransport({apiUrl:getBalanceConfig().apiUrl,uid,owner,device,credentials,channel:biliPc?'bilibili_pc':'',biliCredential:biliPc?biliCredential:null,beforeConnect,mode:'domain',freshCycle,requestId,domainOrder:order,dungeonId})
+  const value=await sessionTransport({apiUrl:getBalanceConfig().apiUrl,uid,owner,device,credentials,channel:biliPc?'bilibili_pc':'',biliCredential:biliPc?biliCredential:null,beforeConnect,mode:checkOnly?'domain_status':'domain',freshCycle,requestId,domainOrder:order,dungeonId})
   if(value?.startSent===false||value?.workerClosed===true&&value.routineFinalRequestId!==requestId)return fail('前一条龙连接已结束，本步确认未发送；已完成进度保留。')
   if(!validDomainRoutineResult(value,uid)){
    if(value?.status==='not_sent'||value?.status==='blocked'||value?.status==='server_rejected')return fail(value.message||'原神秘境本次未开始，已完成的日常步骤保留。')

@@ -50,16 +50,16 @@ test('dedupe survives more than eight triggers and game-day changes',async()=>{
 test('unknown craft is skipped without replay and a new trigger starts a fresh request',async()=>{
  const f=fixture({action:async name=>name==='craft'?{status:'unknown',completed:false}:null})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(a.status,'pending');assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>c.name),[...order.slice(0,-1),'craft','balance',...order.slice(0,-1),'craft','balance']);assert.equal(a.steps.craft.attempt,1);assert.equal(b.steps.craft.attempt,1);assert.notEqual(a.steps.craft.eventKey,b.steps.craft.eventKey)
+ assert.equal(a.status,'pending');assert.equal(b.status,'pending');assert.deepEqual(f.calls.map(c=>c.name),[...order.slice(0,2),'craft',...order.slice(2),...order.slice(0,2),'craft',...order.slice(2)]);assert.equal(a.steps.craft.attempt,1);assert.equal(b.steps.craft.attempt,1);assert.notEqual(a.steps.craft.eventKey,b.steps.craft.eventKey)
 })
 test('a new command executes a full new cycle without first querying the old craft',async()=>{
  let first=true;const f=fixture({action:async(name,args)=>{if(first&&name==='craft'&&!args.checkOnly){first=false;return {status:'unknown',completed:false}}}})
  const a=await f.run(id,{invocation:'a'}),b=await f.run(id,{invocation:'b'})
- assert.equal(a.status,'completed');assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...order.slice(0,-1).map(n=>[n,false]),['craft',true],['balance',false],...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
+ assert.equal(a.status,'completed');assert.equal(b.status,'completed');assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...order.slice(0,2).map(n=>[n,false]),['craft',true],...order.slice(2).map(n=>[n,false]),...order.map(n=>[n,false])]);assert.notEqual(a.runId,b.runId)
 })
 test('partial expeditions do not block a new cycle from checking current state',async()=>{
  const f=fixture({action:async name=>name==='expedition'?{status:'partial',completed:false,claimed:1,redispatched:0}:null})
- await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const cycle=['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','expedition','balance'];assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...cycle.map((n,i)=>[n,i===8]),...cycle.map((n,i)=>[n,i===8])])
+ await f.run(id,{invocation:'a'});await f.run(id,{invocation:'b'});const cycle=['craft','expedition','daily','expedition','battlepass','mail','realmCoin','realmFetter','realmResin','balance'];assert.deepEqual(f.calls.map(c=>[c.name,c.check]),[...cycle.map((n,i)=>[n,i===3]),...cycle.map((n,i)=>[n,i===3])])
 })
 test('recovery-only never opens a fresh cycle after reconciliation',async()=>{
  let unknown=true;const f=fixture({action:async name=>{if(name==='craft'&&unknown)return {status:'unknown',completed:false}}})
@@ -91,4 +91,14 @@ test('duplicate pending message replays its report, while every new trigger opts
  assert.equal(again.replayed,true);assert.equal(again.runId,a.runId);assert.equal(f.calls.length,10)
  await f.run(id,{invocation:'b'});assert.equal(f.calls.length,20);assert.equal(f.archives.length,1)
  assert.equal(f.archives[0].steps.craft.state,'pending')
+})
+
+
+for(const name of order.slice(0,-1))test('one independent step before the original status check: '+name,async()=>{
+ const f=fixture({action:async(step,args)=>step===name&&!args.checkOnly?{completed:false,status:'unknown'}:null})
+ const result=await f.run(id,{invocation:'pending-'+name})
+ const index=order.indexOf(name),expected=[...order];expected.splice(index+2,0,name+'?')
+ assert.deepEqual(f.calls.map(x=>x.name+(x.check?'?':'')),expected)
+ assert.equal(f.calls[index].key,f.calls[index+2].key)
+ assert.equal(result.steps[name].attempt,1);assert.equal(result.steps.balance.state,'done');assert.equal(result.status,'completed')
 })

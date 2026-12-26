@@ -4,13 +4,25 @@ const unknown=()=>({completed:false,status:'unknown',message:'一条龙连接已
 // One transport for fresh steps. Original status requests remain read-only.
 export function createRoutineSession({transport=runBalanceSession,apiToken='',botId=''}={}) {
  let current,offerNext,job,closed=false,ended=false,firstIdentity
+ // A server can return the previous receipt alongside the next checkpoint.
+ // Index by both the original operation and full request ID, never by UID alone.
+ const receipts=new Map(),submitted=new Map()
  const seen=new Set(),visits=new Map(),outcomes=new Map()
  const canRetry=r=>r?.completed===false&&['not_sent','blocked','server_rejected'].includes(r.status)&&!['claimed','redispatched','crafted','stages','bonus','purchased','runs','clears','claims','condensed_resin_used'].some(k=>r[k])
  const descriptor=o=>({mode:o.mode,requestId:o.requestId,...(o.freshCycle===true?{freshCycle:true}:{}),...(o.mode==='craft'?{count:o.craftCount,resinFallback:true,craftPlanVersion:3}:{}),...(o.mode==='domain'?{domainOrder:Number(o.domainOrder),dungeonId:Number(o.dungeonId)}:{})})
  const resolveCurrent=value=>{const waiting=current;current=null;waiting?.resolve(value)}
  return {
   async request(options) {
-   if(options.mode.endsWith('_status'))return transport(options)
+   if(options.mode.endsWith('_status')){
+    if(firstIdentity&&firstIdentity!==String(options.owner)+':'+String(options.uid))return unknown()
+    const mode=options.mode.slice(0,-7),rid=options.requestId
+    if(receipts.has(rid)&&submitted.get(rid)===mode){
+     const result=receipts.get(rid);receipts.delete(rid);return result
+    }
+    // Older servers have no standalone read-only domain endpoint.
+    if(mode==='domain')return {completed:false,status:'unknown',message:'秘境回执尚未确认，不重复进入或领取。'}
+    return transport(options)
+   }
    if(closed||ended)return {...unknown(),startSent:false}
    if(current||!order.includes(options.mode))return unknown()
    if(firstIdentity&&firstIdentity!==String(options.owner)+':'+String(options.uid))return unknown()
@@ -20,13 +32,20 @@ export function createRoutineSession({transport=runBalanceSession,apiToken='',bo
    if(seen.has(options.requestId)||(visits.get(options.mode)||0)>=2||visits.has(options.mode)&&!canRetry(outcomes.get(options.mode)))return {...unknown(),startSent:false}
    try {if(await options.beforeConnect?.()===false)return {completed:false,status:'not_sent',message:'账号或登录状态已变更，本次未开始后续步骤。'}}catch{return {completed:false,status:'not_sent',message:'登录状态检查未完成，本次未开始后续步骤。'}}
    const result=new Promise(resolve=>{current={...descriptor(options),resolve}})
-   const next=descriptor(options);seen.add(options.requestId);visits.set(options.mode,(visits.get(options.mode)||0)+1)
+   const next=descriptor(options);seen.add(options.requestId);submitted.set(options.requestId,options.mode);visits.set(options.mode,(visits.get(options.mode)||0)+1)
    if(!job){
     firstIdentity=String(options.owner)+':'+String(options.uid)
     job=Promise.resolve().then(()=>transport({...options,mode:'routine',routineStep:next,progressAware:true,botId:authBotId,...(authToken?{apiToken:authToken}:{}),onRoutineStep:async payload=>{
      if(!current||payload.step?.requestId!==current.requestId||payload.step?.mode!==current.mode)throw Error('routine response mismatch')
      // Install continuation before resolving; the runner journals this result before offering the next step.
      const continuation=new Promise(resolve=>{offerNext=resolve})
+     const review=payload.recheck
+     if(review && review.requestId!==current.requestId && submitted.get(review.requestId)===review.mode &&
+        String(review.uid)===String(options.uid) && review.result &&
+        (review.result.uid===undefined||String(review.result.uid)===String(options.uid)) &&
+        (review.result.requestId===undefined||review.result.requestId===review.requestId)){
+      receipts.set(review.requestId,review.result)
+     }
      outcomes.set(current.mode,payload.result)
      resolveCurrent(payload.result)
      if(closed){offerNext=null;return null}

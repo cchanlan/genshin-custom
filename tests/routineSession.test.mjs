@@ -98,3 +98,19 @@ test('one safe failed step can be retried once, but a third attempt is rejected'
  await s.request(req('craft','a'));await s.request(req('expedition','b'));await s.request(req('craft','c'))
  assert.equal((await s.request(req('craft','d'))).startSent,false);await s.close();assert.deepEqual(steps,['craft','expedition','craft'])
 })
+
+
+test('a cached recheck must match both the original UID and request; domain checks never launch another run',async()=>{
+ for(const bad of ['uid','requestId','mode','none']){
+  const calls=[]
+  const s=createRoutineSession({transport:async o=>{
+   calls.push(o.mode)
+   const first=o.routineStep, next=await o.onRoutineStep({step:first,result:{completed:false,status:'unknown'}})
+   const recheck={uid,mode:'domain',requestId:first.requestId,result:{uid,completed:true,requestId:first.requestId}}
+   if(bad!=='none')recheck[bad]='other'
+   await o.onRoutineStep({step:next,result:{completed:true},recheck})
+  }})
+  await s.request({...req('domain','a'),domainOrder:2,dungeonId:4483});await s.request(req('realm_coin','b'))
+  const result=await s.request(req('domain_status','a'));assert.equal(result.completed,bad==='none');await s.close();assert.deepEqual(calls,['routine'])
+ }
+})
