@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
-import {domainRule,domainWhitelist,domainInventory,domainData,domainText,artifactSlots,artifactIconPath,parseDomainCommand,findDomainByRef,domainRunHelp,domainRunText} from '../model/genshinDomain.js'
+import {domainRule,domainWhitelist,domainInventory,domainData,domainText,artifactSlots,artifactIconPath,parseDomainCommand,parseDomainReply,findDomainByRef,domainRunHelp,domainRunText,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
 import {buildDomainDropReport,domainSubstatTone} from '../model/genshinDomainReport.js'
 import {eventUserId} from '../model/queryIdentity.js'
 
@@ -97,7 +97,8 @@ test('结果报告仅统计五星，并按套装和部位选择对应图标',()=
 test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对应的回复路径',async()=>{
  const raw=await fs.readFile(new URL('../apps/genshinDomain.js',import.meta.url),'utf8')
  const code=raw.slice(raw.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',JSON.stringify(new URL('../apps/genshinDomain.js',import.meta.url).href))
- class Plugin{constructor(options){Object.assign(this,options)}setContext(){}finish(){}}
+ const contexts=[],finished=[]
+ class Plugin{constructor(options){Object.assign(this,options)}setContext(...args){contexts.push(args)}finish(...args){finished.push(args)}}
  const guideTpl=fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url))
  const reportTpl=fileURLToPath(new URL('../resources/html/genshinDomain/report.html',import.meta.url))
  const resPath=new URL('../resources/',import.meta.url).href
@@ -108,12 +109,13 @@ test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对�
   const craftIdentity=()=>identity
   const runDomain=async options=>{runCalls.push(options);return runResult}
   const loadBiliPcGameCredential=async()=>({account_uid:'123456789',account_token:'x'.repeat(40),account_type:14,device:'a'.repeat(32)})
-  const H=new Function('plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','domainRunHelp','domainRunText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','loadBiliPcGameCredential','eventUserId','guideTpl','reportTpl','resPath',code)(Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,domainRunHelp,domainRunText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,loadBiliPcGameCredential,eventUserId,guideTpl,reportTpl,resPath)
+  const H=new Function('plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','parseDomainReply','domainRunHelp','domainRunText','domainPickTimeoutSeconds','domainPickPrompt','domainPickTimeoutText','domainPickCancelText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','loadBiliPcGameCredential','eventUserId','guideTpl','reportTpl','resPath',code)(Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,60,domainPickPrompt,domainPickTimeoutText,domainPickCancelText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,loadBiliPcGameCredential,eventUserId,guideTpl,reportTpl,resPath)
   const h=new H();h.e={msg,user_id:'42',self_id:'bot',message_id:'m1'};h.reply=async value=>{replies.push(value);return true}
-  await h.domain();return {calls,replies,runCalls}
+  await h.domain();return {h,calls,replies,runCalls,contexts,finished}
  }
  const guide=await make({msg:'#原神秘境'})
- assert.equal(guide.calls.length,1);assert.match(guide.calls[0].data.tplFile,/genshinDomain[\\/]index\.html$/);assert.equal(guide.replies[0].type,'image')
+ assert.equal(guide.calls.length,1);assert.match(guide.calls[0].data.tplFile,/genshinDomain[\\/]index\.html$/);assert.equal(guide.replies[0].type,'image');assert.equal(guide.replies[1],domainPickPrompt);assert.deepEqual(guide.contexts[0],['domainPick',false,60,domainPickTimeoutText])
+ guide.h.e.msg='不是秘境编号';assert.equal(await guide.h.domainPick(),true);assert.deepEqual(guide.finished[0],['domainPick']);assert.equal(guide.replies.at(-1),domainPickCancelText);assert.equal(guide.runCalls.length,0)
  const invalid=await make({msg:'#原神秘境+99+1'});assert.equal(invalid.calls.length,0);assert.match(invalid.replies[0],/不在白名单/)
  const insufficient=await make({msg:'#原神秘境+8+3',runResult:{completed:false,status:'insufficient_condensed_resin',message:'浓缩树脂不足：需要 3 个，当前 2 个；本次未进入秘境，也未消耗树脂。'}})
  assert.equal(insufficient.runCalls.length,1);assert.equal(insufficient.runCalls[0].domain.order,8);assert.equal(insufficient.runCalls[0].count,3);assert.match(insufficient.replies[0],/浓缩树脂不足/);assert.equal(insufficient.calls.length,0)

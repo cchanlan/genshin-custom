@@ -1,5 +1,9 @@
 export const domainRule = '^#原神秘境(?:$|\\s*\\+|\\s*\\d{1,4}(?:\\s*\\+?\\s*\\d{1,2})?$)'
 export const domainRunHelp = '格式：#原神秘境+秘境编号+次数，例如 #原神秘境+8+3。也可以先发 #原神秘境 看图，再直接回复秘境编号（如 8 或 8+3）。秘境编号填图鉴中的 01～10，也支持 dungeonId；次数为1～5的整数，不填次数则按当前浓缩树脂数量（最多5次）。执行前会先检查浓缩树脂，不足不会进入秘境。'
+export const domainPickTimeoutSeconds = 60
+export const domainPickPrompt = '请在1分钟内选择秘境编号，或者发送取消来取消此次秘境任务。'
+export const domainPickTimeoutText = '1分钟内未选择秘境编号，已取消此次秘境任务。'
+export const domainPickCancelText = '已取消此次秘境任务。'
 
 // 小火花图鉴（xhh-TL）圣遗物部位编号：
 // 1=空之杯，2=死之羽，3=理之冠，4=生之花，5=时之沙。

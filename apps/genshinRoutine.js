@@ -4,7 +4,7 @@ import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
 import NoteUser from '../model/mys/NoteUser.js'
 import {routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,routineEstimate,displayTime} from '../model/genshinRoutine.js'
-import {domainData,domainText,parseDomainReply} from '../model/genshinDomain.js'
+import {domainData,domainText,parseDomainReply,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
 import {runGenshinRoutine,checkRoutineCredentials} from '../model/genshinRoutineClient.js'
 import {createRoutineScheduler} from '../model/genshinRoutineSchedule.js'
 import {routineStore} from '../model/genshinRoutineStore.js'
@@ -86,12 +86,16 @@ export class genshinRoutine extends plugin {
    if(image && await this.reply(image)!==false) sent=true
   }catch{logger.warn('[原神一条龙] 秘境图生成失败，改用文字列表')}
   if(!sent)await this.reply(domainText())
-  this.setContext('routineDomainPick')
-  await this.reply('请直接回复秘境编号（如 8 或 8+3）选择秘境并开始原神一条龙。')
+  this.setContext('routineDomainPick',false,domainPickTimeoutSeconds,domainPickTimeoutText)
+  await this.reply(domainPickPrompt)
  }
  async routineDomainPick(){
   const command=parseDomainReply(this.e?.msg||'')
-  if(!command)return false
+  if(!command){
+   this.finish('routineDomainPick')
+   await this.reply(domainPickCancelText)
+   return true
+  }
   this.finish('routineDomainPick')
   if(command.action==='invalid'){await this.reply(command.message||'秘境编号不在白名单中。');return true}
   return this.routineWithDomain(command.domain)

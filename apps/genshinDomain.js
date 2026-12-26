@@ -2,7 +2,7 @@ import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
 import NoteUser from '../model/mys/NoteUser.js'
-import {domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText} from '../model/genshinDomain.js'
+import {domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
 import {buildDomainDropReport} from '../model/genshinDomainReport.js'
 import {craftIdentity} from '../model/resinCraft.js'
 import {runDomain} from '../model/domainRunClient.js'
@@ -22,17 +22,25 @@ export class genshinDomain extends plugin {
   return this.run(command)
  }
  async guide(waitForPick=false){
+  let sent=false
   try{
    const image=await puppeteer.screenshot('genshin-domain',{...domainData(),saveId:'genshin-domain',imgType:'png',tplFile:guideTpl,_res_path:resPath})
-   if(image && await this.reply(image)!==false){if(waitForPick)this.setContext('domainPick');return true}
+   if(image && await this.reply(image)!==false)sent=true
   }catch{logger.warn('[原神秘境] 图片生成失败，改为文字列表')}
-  await this.reply(domainText()+(waitForPick?'\n\n请直接回复秘境编号（如 8 或 8+3）开始刷取。':''))
-  if(waitForPick)this.setContext('domainPick')
+  if(!sent)await this.reply(domainText())
+  if(waitForPick){
+   this.setContext('domainPick',false,domainPickTimeoutSeconds,domainPickTimeoutText)
+   await this.reply(domainPickPrompt)
+  }
   return true
  }
  async domainPick(){
   const command=parseDomainReply(this.e?.msg||'')
-  if(!command)return false
+  if(!command){
+   this.finish('domainPick')
+   await this.reply(domainPickCancelText)
+   return true
+  }
   this.finish('domainPick')
   if(command.action==='invalid'){await this.reply(command.message||domainRunHelp);return true}
   return this.run(command)
