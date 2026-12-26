@@ -45,11 +45,11 @@
        <p>{{item.setName}}</p>
       </div>
      </div>
-     <div class="main-stat"><span>主词条</span><strong>{{item.main.prop}} <b>{{item.main.text}}</b></strong></div>
+     <div class="main-stat {{item.main.className}}"><span>主词条</span><strong>{{item.main.prop}} <b>{{item.main.text}}</b></strong></div>
      <div class="substats">
       {{each item.substats sub}}
       {{if sub.empty}}<div class="sub empty"><i></i><span>&nbsp;</span><b></b></div>
-      {{else}}<div class="sub {{sub.className}}"><i></i><span>{{sub.prop}}</span><b>{{sub.text}}</b></div>{{/if}}
+      {{else}}<div class="sub {{sub.className}}"><i></i><span>{{sub.prop}}</span>{{if sub.pending}}<small>+4</small>{{/if}}<b>{{sub.text}}</b></div>{{/if}}
       {{/each}}
      </div>
     </article>

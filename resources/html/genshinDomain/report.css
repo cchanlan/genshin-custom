@@ -53,11 +53,11 @@ h1{font-size:34px;line-height:1.35;font-weight:normal;letter-spacing:2.4px;margi
 .run-heading span{font-size:10px;color:#8d9db5;background:#f1f5fb;border-radius:10px;padding:3px 9px}
 .run-heading i{flex:1;height:1px;background:linear-gradient(90deg,#e4ecf6,transparent)}
 .artifacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.artifact-card{position:relative;padding:11px 10px 10px;border-radius:14px;background:linear-gradient(155deg,#f7f4fc,#f5f8fd 64%);border:1px solid #e9e0f2;overflow:hidden}
+.artifact-card{position:relative;display:flex;flex-direction:column;padding:11px 10px 10px;border-radius:14px;background:linear-gradient(155deg,#f7f4fc,#f5f8fd 64%);border:1px solid #e9e0f2;overflow:hidden}
 .artifact-card:before{content:'';position:absolute;left:0;top:0;right:0;height:2px;background:linear-gradient(90deg,#b39dcd,#c9b9de,transparent)}
 .artifact-card.teal{background:linear-gradient(155deg,#eff9f7,#f5f8fd 64%);border-color:#d9ece8}
 .artifact-card.teal:before{background:linear-gradient(90deg,#67ada4,#8fc2b9,transparent)}
-.artifact-head{display:flex;gap:8px;align-items:flex-start;min-height:64px}
+.artifact-head{display:flex;flex:1 0 auto;gap:8px;align-items:flex-start;min-height:64px}
 .artifact-icon{width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,.84);border:1px solid #e5ddeb;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 3px 8px rgba(104,91,127,.08)}
 .artifact-card.teal .artifact-icon{border-color:#d5e9e4;box-shadow:0 3px 8px rgba(74,130,124,.08)}
 .artifact-icon img{width:45px;height:45px;object-fit:contain}
@@ -78,8 +78,19 @@ h1{font-size:34px;line-height:1.35;font-weight:normal;letter-spacing:2.4px;margi
 .sub i{width:5px;height:5px;border-radius:50%;background:#93a6c2;flex:none}
 .sub span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub b{margin-left:auto;font-weight:normal;color:#647896;white-space:nowrap}
-.sub.crit i{background:#d48a7e}.sub.crit b{color:#c8796d}
-.sub.cdmg i{background:#d49a5f}.sub.cdmg b{color:#c68b50}
+/* 已生效的双暴同时强调名称和数值，不改变卡片高度。 */
+.crit{--accent:#bc365d;--tint:#ffe6ef;--edge:#ffc7d9}
+.cdmg{--accent:#a8570a;--tint:#ffefd1;--edge:#ffdb98}
+.sub.crit,.sub.cdmg{border-radius:6px;margin:0 -4px;padding:0 4px;position:relative;color:var(--accent)}
+.sub.crit:before,.sub.cdmg:before{content:'';position:absolute;inset:1px 0;border-radius:6px;background:var(--tint)}
+.sub.crit>*,.sub.cdmg>*{position:relative;font-weight:bold}
+.sub.crit i,.sub.cdmg i{background:var(--accent)}
+.sub.crit b,.sub.cdmg b{color:var(--accent);font-size:11.5px}
+.main-stat.crit,.main-stat.cdmg{background:var(--tint);border-color:var(--edge)}
+.main-stat.crit strong,.main-stat.crit b,.main-stat.cdmg strong,.main-stat.cdmg b{color:var(--accent);font-weight:bold}
+.sub.pending,.sub.pending b{color:#969ba5}
+.sub.pending i{background:transparent;border:1px solid #a1a6b0}
+.sub.pending small{font:600 9px/12px sans-serif;color:#838994;padding:0 3px;border:1px solid #d5d8df;border-radius:4px;background:#edf0f4}
 .sub.em i{background:#68afa5}.sub.em b{color:#529a91}
 .sub.er i{background:#98a3dd}.sub.er b{color:#7e89c7}
 .sub.atk i{background:#d2a072}.sub.atk b{color:#bd8657}

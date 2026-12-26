@@ -14,8 +14,23 @@ export function domainSubstatTone(prop='') {
   return 'other'
 }
 
+// 新掉落的五星可能是 3 条已生效 + 1 条预定，也可能原生 4 条。
+// 不按位置猜测：只在原始 ID 能唯一对应且没有冲突时标注 +4。
+function pendingSubstatId(artifact) {
+  const active = artifact.raw_append_ids, pending = artifact.raw_definite_ids
+  if (!Array.isArray(active) || active.length !== 3 || !Array.isArray(pending) || pending.length !== 1) return null
+  const ids = [...active, ...pending].map(Number)
+  if (!ids.every(id => Number.isSafeInteger(id) && id > 0) || new Set(ids).size !== 4) return null
+  if (Number(artifact.level) >= 5 || !Array.isArray(artifact.substats)) return null
+  const expected = ids[3]
+  return artifact.substats.filter(row => Number(row?.id) === expected).length === 1 ? expected : null
+}
+
 function reportArtifact(artifact) {
   const setId = Number(artifact.set_id)
+  const showCrit = setId !== 15045 && artifact.set !== '天之美赐'
+  const pendingId = pendingSubstatId(artifact)
+  const mainTone = domainSubstatTone(artifact.main?.prop)
   return {
     setId,
     setName:artifact.set || domainInventory[setId]?.name || '未知套装',
@@ -25,11 +40,15 @@ function reportArtifact(artifact) {
     level:Number(artifact.level) || 0,
     tone:setTones[setId] || 'blue',
     icon:artifactIconPath(setId, artifact.slot),
-    main:{prop:artifact.main?.prop || '未知主词条', text:artifact.main?.text || '-'},
+    main:{prop:artifact.main?.prop || '未知主词条', text:artifact.main?.text || '-',
+      className:showCrit && ['crit','cdmg'].includes(mainTone) ? mainTone : ''},
     substats:Array.from({length:4}, (_, index) => {
       const substat = artifact.substats?.[index]
       if (!substat) return {empty:true, prop:'', text:'', className:'other'}
-      return {empty:false, prop:substat.prop || '未知词条', text:substat.text || '-', className:domainSubstatTone(substat.prop)}
+      const pending = pendingId !== null && Number(substat.id) === pendingId
+      const tone = domainSubstatTone(substat.prop)
+      const className = pending ? 'pending' : !showCrit && ['crit','cdmg'].includes(tone) ? 'other' : tone
+      return {empty:false, prop:substat.prop || '未知词条', text:substat.text || '-', className, pending}
     }),
   }
 }

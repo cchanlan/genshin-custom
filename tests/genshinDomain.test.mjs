@@ -127,3 +127,16 @@ test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对�
  const bili=await make({msg:'#原神秘境+8+1',identity:{uid:'534293677',owner:'42',source:'bili_pc',biliPc:true,selfId:'9',userId:'42',loginUserId:'42'},runResult:{...record,uid:534293677,completed:true,status:'completed',domainOrder:8}})
  assert.equal(bili.runCalls.length,1);assert.equal(bili.runCalls[0].biliCredential.account_type,14);assert.equal(bili.runCalls[0].uid,'534293677')
 })
+
+test('双暴高亮只作用于已解锁词条，+4 按预定 ID 判定且不依赖位置',()=>{
+ const make=(extra={})=>buildDomainDropReport({artifacts:[{run:1,rarity:5,set_id:15031,level:1,
+  main:{prop:'暴击率',text:'4.7%'},raw_append_ids:[1,2,3],raw_definite_ids:[4],
+  substats:[{id:1,prop:'暴击伤害'},{id:4,prop:'暴击率'},{id:2,prop:'元素精通'},{id:3,prop:'攻击力百分比'}],...extra}]}).byRun[0].items[0]
+ assert.equal(make().main.className,'crit')
+ assert.deepEqual(make().substats.map(x=>x.className),['cdmg','pending','em','atk'])
+ assert.equal(make({raw_append_ids:[4,2,3],raw_definite_ids:[1]}).substats[0].className,'pending')
+ for(const extra of [{set_id:'15045'},{set_id:undefined,set:'天之美赐'}]){
+  const item=make(extra);assert.equal(item.main.className,'');assert.equal(item.substats[0].className,'other');assert.equal(item.substats[1].className,'pending')
+ }
+ for(const extra of [{level:5},{raw_definite_ids:undefined},{raw_append_ids:[1,2,3,4]},{raw_definite_ids:[1]}])assert.equal(make(extra).substats.some(x=>x.pending),false)
+})
