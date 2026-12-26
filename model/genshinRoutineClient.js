@@ -1,6 +1,7 @@
 import {runBattlePass} from './battlepassRoutineClient.js'
 import {runMailClaim} from './mailRoutineClient.js'
 import {runRealmCoin,runRealmFetter,runRealmResin} from './realmRoutineClient.js'
+import { saveBalanceSnapshot } from './balanceApiClient.js'
 import { refreshRoutineBalance } from './routineBalanceClient.js'
 import { createRoutineSession } from './routineSession.js'
 import crypto from 'node:crypto'
@@ -58,7 +59,8 @@ async function capability(identity, domain=false) {
  try {
   const r=await runBalanceSession({apiUrl,uid:identity.uid,owner:identity.owner,mode:'routine_info',botId:identity.selfId,apiToken:loadToken(identity.selfId),...(biliPc?{channel:'bilibili_pc',biliCredential:identity.biliCredential}: {})})
   if(String(r?.code||'').startsWith('auth_'))return {ok:false,message:r.message}
-  const ok=r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && (!domain || r.domainVersion>=1) && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.mailClaimVersion===1 && r.skipBackfillVersion>=1
+  const ok=r?.channel===(biliPc?'bilibili_pc':'official') && r?.routineVersion>=1 && (!domain || r.domainVersion>=1) && r.claimOnly===true && r.singleSession===true && r.progressAware===true && r.balanceStep===true && r.resinFallback===true && r.craftPlanVersion===3 && r.perInvocation===true && r.freshCycleVersion>=1 && r.realmVersion===1 && r.fetterClaim===true && r.battlePassVersion===1 && r.mailClaimVersion===1 && r.skipBackfillVersion>=1 && r.retryRounds>=3
+  if(!ok&&r?.routineVersion>=1&&!(r.retryRounds>=3))return {ok:false,message:'一条龙服务尚不支持三轮补做，请联系管理员更新游戏服务。'}
   return ok
  } catch { return false }
 }
@@ -137,14 +139,13 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
    // triggers have already archived their predecessor and start with no steps.
    const pendingKeys=runKeys.filter(name=>record.steps[name]?.state==='pending')
    const executionOrder=recoveryOnly?pendingKeys:runKeys
-   // Continue independent steps, then reconcile pending receipts or retry a
-   // confirmed no-effect failure once. Unknown mutations keep their original id.
-   const deferred=[] // Only definite no-effect failures are eligible for one later attempt.
-   let pendingReview=null
+   // Complete the whole first pass (including balance) before returning to failures.
+   // Attempts are persisted separately. Read-only recovery never enters the retry loop.
+   const maxAttempts=3
    const attemptStep=async(name,{recovering=false,backfill=false}={})=>{
     let step=record.steps[name]
+    const priorResult=step?.result
     if(!recovering){
-     if(name!=='balance' && record.steps.balance?.state==='done')delete record.steps.balance
      const attempt=(step?.attempt||0)+1
      const history=step?[...(step.history||[]),{eventKey:step.eventKey,result:step.result,sentAt:step.sentAt,state:step.state}]:[]
       step={history,state:'pending',userId:String(identity.userId),attempt,eventKey:'routine:'+record.runId+':'+name+':'+attempt,startedAt:clock(),message:backfill?'正在补做':'正在处理',previousSentAt:step?.sentAt||0}
@@ -158,7 +159,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     try {
      response=await actions[name]({...identity,count:3,claimOnly:true,freshCycle:!recovering&&!recoveryOnly,eventKey:step.eventKey,actionToken:token,checkOnly:recovering,...(name==='domain'?{domain:record.domain}:{}),sessionTransport:options=>{
        if(recovering && !options.mode?.endsWith('_status'))throw Error('recheck must be read only')
-       return session.request(options)
+       return session.request({...options,retry:backfill&&!recovering})
       },canContinue,
       onStart:async()=>true,onCheck:async()=>true,
       beforeDispatch:async()=>{
@@ -178,16 +179,16 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      result.completed=false;result.status='not_sent';delete result.balances;delete result.primary_store_snapshot_seen
      result.message ||= '原石余额更新未完成，已完成的日常步骤保留。'
     }
-    if(recovering && !result.completed && !['server_rejected','not_sent','blocked'].includes(result.status)){
+    if((recovering||backfill) && !result.completed && priorResult){
      // A missing status reply must not erase counts already confirmed by the original operation.
-     const prior=step.result||{}
+     const prior=priorResult
      for(const k of ['claimed','redispatched','crafted','stages','purchased','mutationRequests','runs','clears','claims','condensed_resin_used','five_star_total']){
       if(Number.isInteger(prior[k])&&prior[k]>(result[k]??0))result[k]=prior[k]
      }
      if(prior.bonus===true)result.bonus=true
-     if(prior.status==='partial')result.status='partial'
+     if(['unknown','partial','pending'].includes(prior.status))result.status=prior.status==='partial'?'partial':'unknown'
     }
-    if(['unknown','partial'].includes(result.status)){
+    if(['unknown','partial','pending'].includes(result.status)){
      const progress=name==='expedition'&&result.claimed>0?'已领取 '+result.claimed+' 处，已确认重派 '+(result.redispatched||0)+' 人。':''
      result.message=progress+(recovering?'已核查原请求，结果仍待确认，不重复操作。':'回执尚未确认，已保留原请求，不重复操作。')
     }
@@ -201,84 +202,67 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
      step.checkedAt=clock()
      if(step.state==='pending'&&!wrongIdentity&&!wrongDay&&result.message)step.message=result.message
     }else step.finishedAt=clock()
-    record.lastFinishedAt=clock();record.updatedAt=clock();record.status=done?'running':step.state==='pending'?'pending':'stopped'
+    if(!recovering&&!done&&!wrongIdentity&&!wrongDay&&step.attempt>=maxAttempts){
+     const pending=step.state==='pending'||(name==='balance'&&result.status==='not_sent')
+     if(pending){
+      step.state='pending'
+      const prefix=name==='expedition'&&result.claimed>0?'已领取 '+result.claimed+' 处，已重派 '+(result.redispatched||0)+' 人。':''
+      step.message=prefix+'已尝试 3 次，结果仍待确认。'
+     }else step.message='已尝试 3 次。'+step.message
+    }
+    if(!recovering&&!done&&!wrongIdentity&&!wrongDay&&name!=='domain'&&step.attempt<maxAttempts&&session.canContinue?.()===true){
+     step.message='第 '+step.attempt+' 次未完成，本轮结束后补做。'
+    }
+    record.lastFinishedAt=clock();record.updatedAt=clock();record.status=recovering&&!done?'pending':'running'
     await store.save(id,record)
     routineLog('step_result',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,stepState:step.state,elapsedMs:Math.max(0,clock()-stepStartedAt),...(backfill?{backfill:true}:{}),...routineLogResult(result)})
     return {done,safeFailure,invalid:wrongDay||wrongIdentity,result,requestRef,elapsedMs:Math.max(0,clock()-stepStartedAt)}
    }
-   const checkPrevious=async()=>{
-    if(!pendingReview)return true
-    const name=pendingReview;pendingReview=null
-    const step=record.steps[name]
-    if(step?.state!=='pending')return true
-    if(step.userId!==String(identity.userId)||record.day!==gameDay(clock())||untilReset(clock())<=4*60000||await canContinue()===false){
-     record.message='账号、自动设置或游戏日已变化，已停止并保留待核实记录。';return false
+   const canRun=async()=>record.day===gameDay(clock())&&untilReset(clock())>4*60000&&await canContinue()!==false
+   let stoppedEarly=false
+   for(let round=1;round<=(recoveryOnly?1:maxAttempts);round++){
+    const backfill=round>1
+    const names=backfill?runKeys.filter(name=>{
+     const step=record.steps[name]
+     // An uncertain domain claim can consume condensed resin. It is not one of
+     // the nine daily actions and must never be re-entered by this loop.
+     return name!=='domain'&&step&&step.state!=='done'&&step.attempt<maxAttempts
+    }):executionOrder
+    if(!names.length)break
+    if(backfill){
+     if(session?.canContinue?.()!==true)break
+     routineLog('backfill_start',identity,{runRef:record.runId.slice(0,8),round,steps:names})
     }
-    const outcome=await attemptStep(name,{recovering:true,backfill:true})
-    if(outcome.invalid){record.message=outcome.result.message;return false}
-    return true
-   }
-   const runBackfill=async()=>{
-    // Leave two of the server's 16 slots for the final balance read and its one safe retry.
-    const names=runKeys.filter(k=>deferred.includes(k)&&record.steps[k]?.state!=='done').slice(0,Math.max(0,16-runKeys.length-1))
-    if(!names.length)return
-    routineLog('backfill_start',identity,{runRef:String(record.runId||'').slice(0,8),steps:names})
     for(const name of names){
-     if(record.steps[name]?.state==='done')continue
-     if(session?.canContinue?.()!==true){routineLog('backfill_stop',identity,{runRef:String(record.runId||'').slice(0,8),step:name,reason:'session_unavailable'});break}
-     if(record.day!==gameDay(clock())||untilReset(clock())<=4*60000||await canContinue()===false){
-      record.status='stopped';record.message='临近每日重置，或账号/自动设置已变更，已停止后续补做。';break
+     const step=record.steps[name]
+     if(step?.state==='done')continue
+     if(step?.userId && step.userId!==String(identity.userId)){
+      record.message='原任务由其他已绑定用户发起，已保留进度。';stoppedEarly=true;break
      }
-     if(record.steps[name]?.state!=='failed')continue
-     const outcome=await attemptStep(name,{backfill:true})
-     if(outcome.invalid){record.message=outcome.result.message;return false}
-     if(!await checkPrevious())return false
-     if(record.steps[name].state==='pending')pendingReview=name
-     routineLog('backfill_result',identity,{runRef:String(record.runId||'').slice(0,8),step:name,state:record.steps[name]?.state,status:outcome.result.status,elapsedMs:outcome.elapsedMs})
-    }
-   }
-   for(const name of executionOrder) {
-    if(name==='__fresh__'){
-     if(recoveryOnly||runKeys.some(k=>record.steps[k]?.state==='pending'))break
-     if(untilReset(clock())<=12*60000||await canContinue()===false){record.status='stopped';record.message='上次结果已核实，本轮新任务尚未开始。';break}
-     await store.archive(id,record);record=freshRecord();await store.save(id,record);continue
-    }
-    if(name==='balance' && !recoveryOnly && deferred.length&&await runBackfill()===false)break
-    let step=record.steps[name]
-    if(step?.state==='done')continue
-    const recovering=step?.state==='pending'
-    if(recovering && step.userId && step.userId!==String(identity.userId)) {record.status='pending';record.message='上次请求由其他已绑定用户发起，请用原发起账号核查结果。';break}
-    if(!recovering && (recoveryOnly || record.day!==gameDay(clock()))) {
-     record.status='stopped';record.message='本次仅核查已有结果，未开始后续步骤。跨游戏日请重新执行。';break
-    }
-    if(!recovering && (untilReset(clock())<=4*60000 || await canContinue()===false)) {
-     record.status='stopped';record.message='临近每日重置，或账号/自动设置已变更，已停止后续步骤。';break
-    }
-    let {done,safeFailure,invalid,result,requestRef,elapsedMs}=await attemptStep(name,{recovering})
-     if(invalid){record.message=result.message;break}
-     if(!recovering && !await checkPrevious())break
-     if(name==='balance'&&!done&&!recoveryOnly&&session.canContinue?.()===true&&await canContinue()!==false){
-      const retried=await attemptStep(name,{backfill:true});done=retried.done;result=retried.result
+     if(!recoveryOnly && !await canRun()){
+      record.message='临近每日重置，或账号/自动设置已变更，已停止后续步骤。';stoppedEarly=true;break
      }
-    if(recovering){
-     if(!done&&!safeFailure){routineLog('step_stop_uncertain',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,status:result.status,mutationRequests:result.mutationRequests});if(recoveryOnly)continue;break}
+     if(backfill&&session.canContinue?.()!==true){stoppedEarly=true;break}
+     const outcome=await attemptStep(name,{recovering:recoveryOnly,backfill})
+     const latest=session.takeBalance?.()
+     if(latest&&record.steps.balance?.state==='done'&&stepComplete('balance',latest)&&String(latest.uid)===String(identity.uid)){
+      try{
+       const safe=await saveBalanceSnapshot(latest,identity.uid,identity.owner,identity.source==='bili_pc'?'bilibili_pc':'official')
+       record.steps.balance.result={...safe,status:'completed'};record.steps.balance.finishedAt=clock()
+       await store.save(id,record)
+      }catch{record.steps.balance.message='补做后余额同步失败，请发送 #更新原石 重新查询。'}
+     }
+     if(outcome.invalid){record.message=outcome.result.message;stoppedEarly=true;break}
      if(recoveryOnly)continue
-     if(record.day!==gameDay(clock())&&!isNewInvocation){record.status=done?'stopped':record.status;record.message='上次结果已核实，本次仅核查进度；再次发送一条龙可继续未完成步骤。';break}
-     // Only a definitive no-mutation/rejection may get a new request id.
-     if(safeFailure)continue
-     continue
+     if(backfill)routineLog('backfill_result',identity,{runRef:record.runId.slice(0,8),step:name,round,status:outcome.result.status})
+     if(outcome.done)continue
+     if(session?.canContinue?.()!==true){
+      record.message='游戏连接已结束，本轮停止。已确认的进度保留，未确认的请求不会自动重发。'
+      stoppedEarly=true;break
+     }
+     routineLog('step_skip',identity,{runRef:record.runId.slice(0,8),step:name,round,requestRef:outcome.requestRef,status:outcome.result.status})
     }
-    if(done)continue
-    // One intervening step, then a read-only check with the original event key.
-    // Never authorize a new mutation just because a receipt is missing.
-    if(session?.canContinue?.()===true && record.day===gameDay(clock()) && untilReset(clock())>4*60000 && await canContinue()!==false){
-     if(!safeFailure && name!=='balance')pendingReview=name
-     else if(safeFailure && name!=='balance' && !deferred.includes(name))deferred.push(name)
-     routineLog('step_skip',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,stepState:record.steps[name].state,status:result.status,elapsedMs})
-     continue
-    }
-    if(!record.message&&session?.canContinue?.()!==true&&name!=='balance')record.message='本轮游戏连接已结束，后续步骤未执行。已完成进度保留，未确认的操作不会重发。'
-    routineLog('step_stop',identity,{runRef:String(record.runId||'').slice(0,8),step:name,requestRef,stepState:record.steps[name].state,status:result.status,elapsedMs});break
+    if(stoppedEarly)break
    }
    if(runKeys.every(k=>record.steps[k]?.state==='done')) {record.status='completed';record.completedAt=clock();record.message=''}
    if(record.status!=='completed')record.status=runKeys.some(k=>record.steps[k]?.state==='pending')?'pending':'stopped'

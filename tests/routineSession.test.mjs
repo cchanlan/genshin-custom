@@ -93,10 +93,10 @@ test('fresh-cycle policy reaches every routine step but not old status reads',as
  assert.ok(descriptors.every(step=>step.freshCycle===true))
 })
 
-test('one safe failed step can be retried once, but a third attempt is rejected',async()=>{
+test('third safe attempt is allowed, fourth is rejected',async()=>{
  const steps=[],s=createRoutineSession({transport:async o=>{let step=o.routineStep;while(step){steps.push(step.mode);step=await o.onRoutineStep({step,result:{completed:false,status:'not_sent'}})}return {completed:false}}})
  await s.request(req('craft','a'));await s.request(req('expedition','b'));await s.request(req('craft','c'))
- assert.equal((await s.request(req('craft','d'))).startSent,false);await s.close();assert.deepEqual(steps,['craft','expedition','craft'])
+ await s.request(req('craft','d'));assert.equal((await s.request(req('craft','e'))).startSent,false);await s.close();assert.deepEqual(steps,['craft','expedition','craft','craft'])
 })
 
 

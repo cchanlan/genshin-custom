@@ -192,18 +192,18 @@ test('independent progress can skip craft without claiming a new 180 resin consu
 test('supplemented craft reports its actual quantity and cost',async()=>{
  const f=fixture({results:{craft:{...progressResult(1,'supplement'),priorCount:2,stock:1}}});const r=await f.run(identity);assert.equal(r.status,'completed');const image=routineReport(r);assert.equal(image.condensed,'1');assert.equal(image.resin,'60');assert.match(image.rows[0].message,/补合 1 个/)
 })
-test('safe lack of materials does not block later independent steps and is retried once before balance',async()=>{
- const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','craft','balance']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.craft.attempt,2);assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
+test('all daily actions finish before the two bounded retries',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'not_sent',completed:false,message:'树脂不足'}}});const r=await f.run(identity);assert.equal(r.status,'stopped');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance','craft','craft']);assert.equal(r.steps.craft.state,'failed');assert.equal(r.steps.craft.attempt,3);assert.equal(r.steps.expedition.state,'done');assert.equal(r.steps.daily.state,'done')
  const resumed=fixture({record:r,results:{craft:progressResult(0,'daily_done')}});const done=await resumed.run(identity);assert.equal(done.status,'completed');assert.deepEqual(resumed.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance'])
 })
-test('unknown craft is checked once immediately after expedition',async()=>{
- const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','craft','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance']);assert.equal(f.calls[2].options.checkOnly,true);assert.equal(r.steps.craft.state,'pending');assert.equal(r.steps.craft.attempt,1);assert.equal(r.steps.balance.state,'done');assert.match(r.message,/浓缩树脂/)
+test('uncertain craft returns to the live worker after balance instead of status polling',async()=>{
+ const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{craft:{status:'unknown',completed:false}}});const r=await f.run(identity);assert.equal(r.status,'pending');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance','craft','craft']);assert.equal(f.calls[9].options.checkOnly,false);assert.equal(r.steps.craft.state,'pending');assert.equal(r.steps.craft.attempt,3);assert.equal(r.steps.balance.state,'done');assert.match(r.message,/浓缩树脂/)
 })
 test('uncertain mission XP is skipped, later steps continue, and one backfill completes it',async()=>{
  let passes=0
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{battlepass:()=>++passes===1?{uid:identity.uid,mode:'battlepass',completed:false,status:'unknown',claimed:0,mutationRequests:1,proof:'request_journaled'}:{...ok.battlepass,day:gameDay(f.now)}}})
- const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','battlepass','realmCoin','realmFetter','realmResin','balance']);assert.equal(r.steps.battlepass.state,'done');assert.equal(r.steps.battlepass.attempt,1);assert.equal(r.steps.realmCoin.state,'done');assert.equal(r.steps.balance.state,'done')
- const backfill=f.calls.filter(x=>x.name==='battlepass');assert.equal(backfill.length,2);assert.equal(backfill[0].options.eventKey,backfill[1].options.eventKey);assert.equal(backfill[1].options.checkOnly,true);assert.equal(backfill[1].options.freshCycle,false)
+ const r=await f.run(identity);assert.equal(r.status,'completed');assert.deepEqual(f.calls.map(x=>x.name),['craft','expedition','daily','battlepass','mail','realmCoin','realmFetter','realmResin','balance','battlepass']);assert.equal(r.steps.battlepass.state,'done');assert.equal(r.steps.battlepass.attempt,2);assert.equal(r.steps.realmCoin.state,'done');assert.equal(r.steps.balance.state,'done')
+ const backfill=f.calls.filter(x=>x.name==='battlepass');assert.equal(backfill.length,2);assert.notEqual(backfill[0].options.eventKey,backfill[1].options.eventKey);assert.equal(backfill[1].options.checkOnly,false);assert.equal(backfill[1].options.freshCycle,true)
 })
 test('manual rerun starts at craft instead of resuming any old step',async()=>{
  const f=fixture({results:{craft:{status:'unknown',completed:false}}});await f.run(identity)
@@ -357,12 +357,12 @@ test('historical completed seven-step journals remain readable, not silently rer
  const g=fixture({record});const r=await g.run(identity,{recoveryOnly:true});assert.equal(r.status,'completed');assert.equal(g.calls.length,0)
 })
 
-test('multiple unknown steps only check original receipts and never resend mutations',async()=>{
+test('multiple uncertain outcomes run only in bounded follow-up rounds',async()=>{
  const unknown={completed:false,status:'unknown'}
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{expedition:{...unknown,claimed:1,redispatched:0},battlepass:{...unknown,uid:identity.uid,mode:'battlepass',claimed:0,mutationRequests:1}}})
  const r=await f.run(identity)
  for(const name of ['expedition','battlepass']){
-  const calls=f.calls.filter(x=>x.name===name);assert.equal(calls.length,2);assert.equal(calls[1].options.checkOnly,true);assert.equal(calls[0].options.eventKey,calls[1].options.eventKey);assert.equal(r.steps[name].state,'pending')
+  const calls=f.calls.filter(x=>x.name===name);assert.equal(calls.length,3);assert.ok(calls.every(x=>!x.options.checkOnly));assert.equal(new Set(calls.map(x=>x.options.eventKey)).size,3);assert.equal(r.steps[name].state,'pending')
  }
  assert.equal(r.steps.balance.state,'done');assert.equal(r.status,'pending')
 })
@@ -373,13 +373,13 @@ test('a failed balance read gets one bounded retry',async()=>{
 })
 
 
-test('pending mail, coin and weekly resin: intervening step then check, never a new mutation',async()=>{
+test('pending mail, coin and weekly resin run in two further passes after balance',async()=>{
  const unknown={status:'unknown',completed:false,mutationRequests:1}
  const f=fixture({sessionFactory:()=>({canContinue:()=>true,close:async()=>{}}),results:{mail:unknown,realmCoin:unknown,realmResin:unknown}})
  const result=await f.run(identity)
- assert.deepEqual(f.calls.map(x=>x.name+(x.options.checkOnly?'?':'')),['craft','expedition','daily','battlepass','mail','realmCoin','mail?','realmFetter','realmCoin?','realmResin','balance','realmResin?'])
+ assert.deepEqual(f.calls.map(x=>x.name+(x.options.checkOnly?'?':'')),[...Object.keys(ok),'mail','realmCoin','realmResin','mail','realmCoin','realmResin'])
  for(const step of ['mail','realmCoin','realmResin']){
-  const [start,check]=f.calls.filter(x=>x.name===step);assert.equal(check.options.eventKey,start.options.eventKey);assert.equal(check.options.freshCycle,false);assert.equal(result.steps[step].attempt,1)
+  const attempts=f.calls.filter(x=>x.name===step);assert.equal(new Set(attempts.map(x=>x.options.eventKey)).size,3);assert.ok(attempts.every(x=>x.options.freshCycle&&!x.options.checkOnly));assert.equal(result.steps[step].attempt,3)
  }
- assert.equal(result.status,'pending');assert.equal(result.steps.balance.state,'done');assert.match(result.steps.mail.message,/已核查/)
+ assert.equal(result.status,'pending');assert.equal(result.steps.balance.state,'done');assert.match(result.steps.mail.message,/3 次/)
 })
