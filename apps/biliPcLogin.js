@@ -3,6 +3,7 @@ import NoteUser from '../model/mys/NoteUser.js'
 import { checkBiliPcLoginReady, checkBiliPcApiReady, createBiliPcQr, createBiliPcQrImage, waitForBiliPcQr, loginBiliPcGame, enterBiliPcGame, loadBiliPcAccessKey, saveBiliPcAccessKey, clearBiliPcAccessKey, BiliPcQrError,
   isSupportedChatContext, qrSessionKey, parseBiliPcLoginCommand } from '../model/biliPcQrLogin.js'
 import { withBiliSession } from '../model/biliSession.js'
+import { isQQBot, replyLimited } from '../model/qqBotDelivery.js'
 import { sendBiliPcQr } from '../model/biliQrDelivery.js'
 
 const sessions = new Map()
@@ -26,7 +27,7 @@ async function runGameEntry(app, event, accessKey, saved = false, expectedUid = 
   const identity = { selfId: event.self_id ?? event.bot?.uin ?? event.bot?.self_id, userId: event.user_id }
   const sessionIdentity = { selfId: identity.selfId, userId: event.mainUserId ?? event.user_id }
   if (!saved) saveBiliPcAccessKey(identity, accessKey)
-  await textOnly(app, saved ? '检测到已保存的 B服授权，正在连接原神游戏服。' : 'B站 App 扫码确认成功，B服渠道授权已加密保存。\n正在继续连接原神游戏服，请稍候。')
+  if (!isQQBot(event)) await textOnly(app, saved ? '检测到已保存的 B服授权，正在连接原神游戏服。' : 'B站 App 扫码确认成功，B服渠道授权已加密保存。\n正在继续连接原神游戏服，请稍候。')
   const entered = await withBiliSession(sessionIdentity, async () => {
     checkCancelled(signal)
     const game = await loginBiliPcGame(accessKey, { signal })
@@ -93,17 +94,19 @@ export class biliPcLogin extends plugin {
           }
         }
       }
-      await textOnly(this, '正在申请原神 B服官方扫码二维码…')
+      const compact = isQQBot(event)
+      if (!compact) await textOnly(this, '正在申请原神 B服官方扫码二维码…')
       const transaction = await createBiliPcQr({ signal: controller.signal })
       const image = await createBiliPcQrImage(transaction.qrUrl)
-      const scopeWarning = event.isGroup || event.group_id != null || event.groupId != null || event.group_openid != null
+      const scopeWarning = event.isGroup || event.group_id != null || event.groupId != null || event.group_openid != null || event.raw_event?.d?.group_openid != null
         ? '此二维码会显示在当前群内，群成员都能看到并可能扫码；仅在可信群使用，建议由发起人本人扫码，不要转发。'
         : '此二维码仅发在当前私聊，请勿转发或替他人扫码。'
       checkCancelled(controller.signal)
       await sendBiliPcQr(event,
         `请用 B站 App 扫描下方二维码，并核对授权页面后由本人确认。\n${scopeWarning}\n同一手机可先保存图片，再从 B站 App 扫码。\nB服登录需由已配置的游戏 API 临时处理授权；请只在信任机器人与该 API 时扫码。`, image, message => this.reply(message))
       const accessKey = await waitForBiliPcQr({ transaction, signal: controller.signal,
-        onState: state => { if (state === 'waiting_confirmation') this.reply('已检测到扫码，请在 B站 App 中完成确认。').catch(() => {})
+        onState: state => { if (compact) return
+          if (state === 'waiting_confirmation') this.reply('已检测到扫码，请在 B站 App 中完成确认。').catch(() => {})
           else if (state === 'waiting_result') this.reply('B站 App 已确认，官方正在返回游戏登录结果，请稍候。').catch(() => {}) } })
       await runGameEntry(this, event, accessKey, false, '', controller.signal)
     } catch (error) {
@@ -111,7 +114,7 @@ export class biliPcLogin extends plugin {
         globalThis.logger?.warn?.(`[原神 B服扫码] 本机授权存储检查失败：${error.code}`)
       }
       const message = error instanceof BiliPcQrError ? error.message : '本次登录未完成；已保存的授权会保留，请稍后重试。'
-      if (error?.code !== 'cancelled') await textOnly(this, message)
+      if (error?.code !== 'cancelled' && error?.code !== 'reply_limit' && !replyLimited(error)) await textOnly(this, message)
     } finally {
       if (sessions.get(key) === controller) sessions.delete(key)
     }

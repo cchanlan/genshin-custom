@@ -129,6 +129,8 @@ test('QR is delivered in the triggering private chat or QQ group, but not channe
   assert.equal(isSupportedChatContext({ group_openid: 'group-openid', user_id: 'openid-user' }), true)
   assert.equal(isSupportedChatContext({ isPrivate: true, user_id: 'x', guild_id: 'g', channel_id: 'c' }), false)
   assert.equal(isSupportedChatContext({ user_id: 'x' }), false)
+  assert.equal(isSupportedChatContext({platform:'guild-channel',isGroup:true,group_id:'qg_demo-room'}),false)
+  assert.equal(isSupportedChatContext({platform:'guild-private',isPrivate:true}),false)
 })
 
 test('session identity preserves QQBot OpenID and isolates each group context', () => {
@@ -160,7 +162,7 @@ async function isolatedLoginModule(root) {
  const dir=path.join(root,'plugins/genshin/model')
  await fs.mkdir(dir,{recursive:true})
  await fs.writeFile(path.join(root,'package.json'),'{"type":"module"}')
- for (const file of ['biliPcQrLogin.js','gameOperationQueue.js','biliSession.js','biliApiClient.js','biliQrEncoder.js']) {
+ for (const file of ['biliPcQrLogin.js','qqBotDelivery.js','gameOperationQueue.js','biliSession.js','biliApiClient.js','biliQrEncoder.js']) {
   await fs.copyFile(new URL('../model/'+file,import.meta.url),path.join(dir,file))
  }
  return pathToFileURL(path.join(dir,'biliPcQrLogin.js')).href

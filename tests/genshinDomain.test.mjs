@@ -1,3 +1,4 @@
+import {sendReportImage} from '../model/qqBotDelivery.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -109,7 +110,7 @@ test('原神秘境图鉴、参数校验、浓缩不足与成功结果都走对�
   const craftIdentity=()=>identity
   const runDomain=async options=>{runCalls.push(options);return runResult}
   const loadBiliPcGameCredential=async()=>({account_uid:'123456789',account_token:'x'.repeat(40),account_type:14,device:'a'.repeat(32)})
-  const H=new Function('plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','parseDomainReply','domainRunHelp','domainRunText','domainPickTimeoutSeconds','domainPickPrompt','domainPickTimeoutText','domainPickCancelText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','loadBiliPcGameCredential','eventUserId','guideTpl','reportTpl','resPath',code)(Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,60,domainPickPrompt,domainPickTimeoutText,domainPickCancelText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,loadBiliPcGameCredential,eventUserId,guideTpl,reportTpl,resPath)
+  const H=new Function('sendReportImage','plugin','puppeteer','fileURLToPath','domainRule','domainData','domainText','parseDomainCommand','parseDomainReply','domainRunHelp','domainRunText','domainPickTimeoutSeconds','domainPickPrompt','domainPickTimeoutText','domainPickCancelText','buildDomainDropReport','craftIdentity','runDomain','NoteUser','loadBiliPcGameCredential','eventUserId','guideTpl','reportTpl','resPath',code)(sendReportImage,Plugin,puppeteer,fileURLToPath,domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,60,domainPickPrompt,domainPickTimeoutText,domainPickCancelText,buildDomainDropReport,craftIdentity,runDomain,NoteUser,loadBiliPcGameCredential,eventUserId,guideTpl,reportTpl,resPath)
   const h=new H();h.e={msg,user_id:'42',self_id:'bot',message_id:'m1'};h.reply=async value=>{replies.push(value);return true}
   await h.domain();return {h,calls,replies,runCalls,contexts,finished}
  }

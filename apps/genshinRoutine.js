@@ -1,3 +1,4 @@
+import {eventBot,isQQBot,qqDelivered,sendReportImage} from '../model/qqBotDelivery.js'
 import crypto from 'node:crypto'
 import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
@@ -16,24 +17,25 @@ export class genshinRoutine extends plugin {
   super({name:'原神一条龙',dsc:'原神日常与自动一条龙',event:'message',priority:299,rule:[{reg:routineRule,fnc:'routine'}]})
   this.scheduler=createRoutineScheduler({resolveIdentity:sub=>this.identity({user_id:sub.senderId,self_id:sub.selfId},sub.uid),
    run:(identity,options)=>runGenshinRoutine(identity,{...options,onStart:recovering=>this.sendTo(options.subscription,this.warning(recovering,options.domain)),onQueued:position=>this.sendTo(options.subscription,'自动一条龙已加入游戏操作队列，当前排第 '+position+' 位。')}),
-   sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg))})
+   sendReport:(sub,record)=>this.report(record,msg=>this.sendTo(sub,msg),{self_id:sub.selfId,user_id:sub.senderId,group_id:sub.groupId||undefined,isPrivate:!sub.groupId})})
   this.task={name:'原神自动一条龙',cron:'23 * * * * *',fnc:()=>this.scheduler.tick(),log:false}
  }
  warning(recovering,domain){return recovering?'正在核查上次一条龙的未确认请求；核实前不重复操作。新的独立指令不等待本次核查，会重新检查当前状态。':'原神一条龙开始。\n操作会登录游戏，可能使同账号在线游戏下线。\n'+routineEstimate(domain)+'，网络或游戏响应较慢时可能更久，请耐心等待结果。'}
  async identity(e,uid){try{return routineIdentity(await NoteUser.create(e),e,uid)}catch{return {message:'账号读取失败，请稍后重试。'}}}
  async sendTo(sub,message){
-  const bot=Bot[sub.selfId] || (String(Bot.uin||Bot.self_id||'')===String(sub.selfId)?Bot:null)
+  const bot=eventBot({self_id:sub.selfId})
   if(!bot)return false
   const target=sub.groupId?bot.pickGroup?.(sub.groupId):bot.pickFriend?.(sub.senderId)
   if(!target?.sendMsg)return false
   const result=await target.sendMsg(message)
-  return result!==false && result!=null
+  return isQQBot(null,bot)?qqDelivered(result):result!==false && result!=null
  }
- async report(record,send){
+ async report(record,send,event=this.e){
   if(!record.steps)return send(routineText(record))
   try{
    const image=await puppeteer.screenshot('genshin-routine',{...routineReport(record),imgType:'png',saveId:record.uid+'-'+Date.now(),tplFile:fileURLToPath(new URL('../resources/html/routine/report.html',import.meta.url)),_res_path:new URL('../resources/',import.meta.url).href})
-   if(image && await send(image)!==false)return true
+   const delivered=await sendReportImage(event,image,send)
+   if(delivered!==false)return delivered===true
   }catch{logger.warn('[原神一条龙] 报告图片生成失败，改用文字结果')}
   return send(routineText(record))
  }
@@ -83,7 +85,8 @@ export class genshinRoutine extends plugin {
   let sent=false
   try{
    const image=await puppeteer.screenshot('genshin-domain',{...domainData(),saveId:'genshin-domain',imgType:'png',tplFile:fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url)),_res_path:new URL('../resources/',import.meta.url).href})
-   if(image && await this.reply(image)!==false) sent=true
+   sent=await sendReportImage(this.e,image,msg=>this.reply(msg))
+   if(sent===null)return true
   }catch{logger.warn('[原神一条龙] 秘境图生成失败，改用文字列表')}
   if(!sent)await this.reply(domainText())
   this.setContext('routineDomainPick',false,domainPickTimeoutSeconds,domainPickTimeoutText)

@@ -1,4 +1,5 @@
 import base from "./base.js"
+import { isQQBot, sendReportImage } from "./qqBotDelivery.js"
 import gsCfg from "./gsCfg.js"
 import lodash from "lodash"
 import fs from "node:fs"
@@ -129,6 +130,16 @@ export default class User extends base {
     logger.mark(`${this.e.logFnc} 保存Cookie成功 [ltuid:${mys.ltuid}]`)
 
     let uidMsg = ["绑定Cookie成功", mys.getUidInfo()]
+    // 扫码状态已占用多条被动回复；官机不要再拆发转发节点和按钮。
+    if (isQQBot(this.e)) {
+      const commands = []
+      if (mys.hasGame("gs")) commands.push("原神：#uid、#原石、#面板")
+      if (mys.hasGame("sr")) commands.push("星铁：*uid、*星琼、*面板")
+      if (mys.hasGame("zzz")) commands.push("绝区零：#绝区零uid")
+      const summary = [...uidMsg, ...commands].filter(Boolean).join("\n")
+      await this.e.reply(summary.length <= 600 ? summary : [uidMsg[0], ...commands].join("\n"))
+      return
+    }
     await this.e.reply(uidMsg.join("\n"))
     let msg = []
     let button = []
@@ -321,8 +332,20 @@ export default class User extends base {
         }
       })
     })
+    const render = () => this.e.runtime.render("genshin", "html/user/uid-list", { uids, imgType: "jpeg" }, { retType: "base64", imgType: "jpeg" })
+    if (isQQBot(this.e)) {
+      let image
+      try { image = await render() } catch { logger.warn("[原神] UID 列表渲染失败，改用文字") }
+      const sent = await sendReportImage(this.e, image, msg => this.e.reply(msg))
+      if (sent !== false) return true
+      const lines = uids.map(ds => {
+        const ids = lodash.map(ds.uidList, item => `${item.uid}${item.bindingKey && item.bindingKey === ds.bindingKey ? "（当前）" : ""}`)
+        return `${ds.name}：${ids.join("、") || "未绑定"}`
+      })
+      return this.e.reply(lines.join("\n"))
+    }
     return this.e.reply([
-      await this.e.runtime.render("genshin", "html/user/uid-list", { uids, imgType: "jpeg" }, { retType: "base64", imgType: "jpeg" }),
+      await render(),
       segment.button(
         [
           { text: "绑定UID", input: "#绑定uid" },

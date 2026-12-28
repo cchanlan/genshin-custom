@@ -34,3 +34,7 @@ test('ordinary QQ retains normal segment.image; explicit failures are not automa
  }finally{globalThis.segment=old}
  await assert.rejects(()=>sendBiliPcQr({},'scan',Buffer.alloc(900000),async()=>assert.fail()),{code:'invalid_qr_image'})
 })
+test('QQBot exhausted passive receipt does not invite an additional QR reply',async()=>{
+ const e={bot:{version:{id:'QQBot'},sdk:{sendGroupMessage(){}}},isGroup:true}
+ await assert.rejects(()=>sendBiliPcQr(e,'scan',png,async()=>({message_id:[],error:[{code:40034128}]})),{code:'reply_limit'})
+})

@@ -1,3 +1,4 @@
+import {eventBot,isQQBot,qqDelivered,sendReportImage} from '../model/qqBotDelivery.js'
 import test from 'node:test'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -138,7 +139,7 @@ function appFixture({noIdentity=false}={}) {
  class Plugin {constructor(options){Object.assign(this,options)}setContext(...args){contexts.push(args)}finish(...args){finished.push(args)}async reply(x){replies.push(x);return true}}
  const user={getUid:()=>noIdentity?'':identity.uid,getUidData:()=>({type:'ck',ltuid:'7'}),mysUsers:{7:{ck:'ltuid=7;',ltuid:'7',device:'',getUids:()=>[identity.uid]}},qq:'42'}
  const code=appText.slice(appText.indexOf('export class')).replace('export class','return class').replaceAll('import.meta.url',"'file:///plugins/genshin/apps/genshinRoutine.js'")
- const Handler=new Function('plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','routineEstimate','displayTime','domainData','domainText','parseDomainReply','domainPickTimeoutSeconds','domainPickPrompt','domainPickTimeoutText','domainPickCancelText','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport','eventUserId',code)(Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,name==='genshin-domain'?/genshinDomain[\\/]index\.html$/:/routine\/report\.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async e=>{identityEvents.push(e);return user}},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,routineEstimate,displayTime,domainData,domainText,parseDomainReply,60,domainPickPrompt,domainPickTimeoutText,domainPickCancelText,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',options=>{schedulerOptions=options;return scheduler},()=>({load:async()=>null}),routineReport,eventUserId)
+ const Handler=new Function('eventBot','isQQBot','qqDelivered','sendReportImage','plugin','puppeteer','fileURLToPath','NoteUser','routineRule','parseRoutineCommand','routineHelp','routineIdentity','routineText','routineEstimate','displayTime','domainData','domainText','parseDomainReply','domainPickTimeoutSeconds','domainPickPrompt','domainPickTimeoutText','domainPickCancelText','runGenshinRoutine','checkRoutineCredentials','createRoutineScheduler','routineStore','routineReport','eventUserId',code)(eventBot,isQQBot,qqDelivered,sendReportImage,Plugin,{screenshot:async(name,data)=>{rendered++;assert.match(data.tplFile,name==='genshin-domain'?/genshinDomain[\\/]index\.html$/:/routine\/report\.html/);return {type:'image',file:'fixture'}}},u=>u.pathname,{create:async e=>{identityEvents.push(e);return user}},routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,routineEstimate,displayTime,domainData,domainText,parseDomainReply,60,domainPickPrompt,domainPickTimeoutText,domainPickCancelText,async()=>{calls.push('run');return {status:'not_sent',message:'fixture'}},async()=>'',options=>{schedulerOptions=options;return scheduler},()=>({load:async()=>null}),routineReport,eventUserId)
  const h=new Handler();h.e={self_id:'9',user_id:'42',isGroup:true,group_id:'123',msg:'#原神一条龙'}
  return {h,replies,calls,scheduled,identityEvents,contexts,finished,get rendered(){return rendered},get schedulerOptions(){return schedulerOptions}}
 }
@@ -382,4 +383,17 @@ test('pending mail, coin and weekly resin run in two further passes after balanc
   const attempts=f.calls.filter(x=>x.name===step);assert.equal(new Set(attempts.map(x=>x.options.eventKey)).size,3);assert.ok(attempts.every(x=>x.options.freshCycle&&!x.options.checkOnly));assert.equal(result.steps[step].attempt,3)
  }
  assert.equal(result.status,'pending');assert.equal(result.steps.balance.state,'done');assert.match(result.steps.mail.message,/3 次/)
+})
+
+test('scheduled QQBot report uses only the subscription bot and preserves opaque target',async()=>{
+ const x=appFixture(),old=globalThis.Bot,seen=[]
+ try{
+  const sub={selfId:'own',senderId:'own:opaque',groupId:'own:group-openid'}
+  const record={uid:identity.uid,day:'2026-12-04',status:'completed',updatedAt:start,steps:{}}
+  globalThis.Bot={own:{uin:'own',adapter:{id:'QQBot'},sdk:{sendGroupMessage(){}},pickGroup:id=>({sendMsg:async msg=>{seen.push([id,msg]);return {message_id:['ok'],error:[]}}})}}
+  assert.equal(await x.schedulerOptions.sendReport(sub,record),true)
+  assert.equal(seen.length,1);assert.equal(seen[0][0],sub.groupId);assert.equal(seen[0][1].type,'raw')
+  globalThis.Bot.own.pickGroup=()=>({sendMsg:async()=>({message_id:[],error:[{code:1}]})})
+  assert.equal(await x.schedulerOptions.sendReport(sub,record),false)
+ }finally{globalThis.Bot=old}
 })

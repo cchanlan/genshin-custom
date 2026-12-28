@@ -1,3 +1,4 @@
+import { isGuild } from './qqBotDelivery.js'
 import { randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -526,7 +527,7 @@ export function qrSessionKey(event) {
 }
 
 export function isSupportedChatContext(event) {
-  if (!event || event.guild_id != null || event.guildId != null || event.channel_id != null || event.channelId != null) return false
+  if (!event || isGuild(event)) return false
   const isGroup = event.isGroup === true || event.group_id != null || event.groupId != null ||
     event.group_openid != null || event.raw_event?.d?.group_openid != null
   if (isGroup) return true

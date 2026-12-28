@@ -1,3 +1,4 @@
+import {sendReportImage} from '../model/qqBotDelivery.js'
 import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
@@ -25,7 +26,8 @@ export class genshinDomain extends plugin {
   let sent=false
   try{
    const image=await puppeteer.screenshot('genshin-domain',{...domainData(),saveId:'genshin-domain',imgType:'png',tplFile:guideTpl,_res_path:resPath})
-   if(image && await this.reply(image)!==false)sent=true
+   sent=await sendReportImage(this.e,image,msg=>this.reply(msg))
+   if(sent===null)return true
   }catch{logger.warn('[原神秘境] 图片生成失败，改为文字列表')}
   if(!sent)await this.reply(domainText())
   if(waitForPick){
@@ -64,7 +66,7 @@ export class genshinDomain extends plugin {
   if(result?.completed===true && Array.isArray(result.artifacts)){
    try{
     const image=await puppeteer.screenshot('genshin-domain-run',{...buildDomainDropReport(result),saveId:'genshin-domain-run-'+result.uid+'-'+command.domain.dungeonId+'-'+(requestedCount??result.runs??'auto')+'-'+Date.now(),imgType:'png',tplFile:reportTpl,_res_path:resPath})
-    if(image && await this.reply(image)!==false)return true
+    if(await sendReportImage(this.e,image,msg=>this.reply(msg))!==false)return true
    }catch{logger.warn('[原神秘境] 刷取结果图生成失败，改为文字结果')}
   }
   await this.reply(domainRunText(result))
