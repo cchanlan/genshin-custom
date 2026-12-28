@@ -5,6 +5,7 @@ import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { Character } from "#miao.models"
 import NoteUser from "./mys/NoteUser.js"
+import { getOtherUserMention } from "./queryIdentity.js"
 import { getCardConfig } from "./cardConfig.js"
 import { normalizeCardData, parseCardUid, validPanelUid } from "./accountCardFormat.js"
 
@@ -139,14 +140,17 @@ export default class PlayerCard {
       if (!validPanelUid(parsed.uid)) throw new CardError("wrong_uid", "UID格式不正确，应为 8～12 位数字")
       return parsed.uid
     }
+    const target = getOtherUserMention(this.e)
     let user
     try {
-      user = await NoteUser.create(this.e)
+      // 用独立事件解析对方的主子账号绑定，避免改写发送者的 user 和回复上下文。
+      user = await NoteUser.create(target ? { user_id: target } : this.e)
     } catch (error) {
       globalThis.logger?.warn?.("[genshin] 读取绑定 UID 失败", error)
-      throw new CardError("bind_uid", "读取绑定 UID 失败，请先发送 #绑定uid")
+      throw new CardError("bind_uid", target ? "读取对方的原神 UID 失败，请稍后再试" : "读取绑定 UID 失败，请先发送 #绑定uid")
     }
     const uid = String(user?.getUid?.("gs") || "").trim()
+    if (!uid && target) throw new CardError("bind_uid", "对方还没有绑定原神 UID，可用 #卡片 UID 查询")
     if (!uid) throw new CardError("bind_uid", "还没有绑定原神 UID，请先发送 #绑定uid，或使用 #卡片 UID")
     return uid
   }

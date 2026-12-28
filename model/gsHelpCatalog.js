@@ -405,7 +405,7 @@ export const helpGroups = [
       {
         "command": "#卡片",
         "description": "查看原神社交资料卡与角色展柜",
-        "aliases": "可附 UID，如 #卡片 102515702；不填时使用当前绑定 UID；无需登录游戏",
+        "aliases": "默认查自己；#卡片 @成员 查对方；#卡片 102515702 优先查指定 UID；忽略机器人自身的 @",
         "rules": [
           "accountCard.card"
         ],

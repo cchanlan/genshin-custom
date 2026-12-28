@@ -1,3 +1,5 @@
+import { eventBot, isGuild, isQQBot } from './qqBotDelivery.js'
+
 const id = value => typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' ? String(value) : ''
 const firstId = (...values) => { for (const value of values) { const key = id(value); if (key) return key } return '' }
 const mentionId = value => id(value?.qq ?? value?.data?.qq ?? value?.user_id ?? value?.id ?? value)
@@ -29,8 +31,27 @@ export function eventUserId(e) {
 export function getOtherUserMention(e) {
   const scalar = Array.isArray(e?.at) ? e.at : [e?.at]
   const parts = Array.isArray(e?.message) ? e.message.filter(p => p?.type === 'at' || p?.type === 'mention') : []
-  const self = id(e?.self_id ?? e?.bot?.uin), bot = e?.bot ?? (self ? globalThis.Bot?.[self] : undefined)
-  const ignored = new Set(['', '0', eventUserId(e)])
+  const bot = eventBot(e), self = id(e?.self_id ?? bot?.uin)
+  const ignored = new Set(['', '0', 'all', eventUserId(e)])
+  // 官机可能只有 mentions；优先保留适配器已生成的 qq，原始 OpenID 按当前连接的规则补前缀。
+  if (isQQBot(e, bot)) {
+    const guild = isGuild(e)
+    const normalized = raw => {
+      const key = id(raw)
+      if (!key) return ''
+      if (guild) return key.startsWith('qg_') ? key : 'qg_' + key
+      return typeof bot?.addPerfix === 'function' ? bot.addPerfix(key) : key
+    }
+    for (const raw of [e?.bot_openid, bot?.info?.id, bot?.info?.tiny_id]) {
+      if (id(raw)) { ignored.add(id(raw)); ignored.add(normalized(raw)) }
+    }
+    const mentions = e?.mentions ?? e?.raw_event?.d?.mentions
+    if (Array.isArray(mentions)) for (const m of mentions) {
+      if (!m || m.scope === 'all') continue
+      const raw = firstId(m.member_openid, m.user_openid, m.user_id, m.id)
+      if (raw) parts.push({ ...m, user_id: raw, qq: normalized(raw) })
+    }
+  }
   for (const raw of [self, bot?.uin, bot?.self_id, bot?.user_id, bot?.id, bot?.tiny_id, bot?.info?.id, bot?.info?.appid, bot?.info?.tiny_id]) {
     const key = id(raw)
     if (!key) continue

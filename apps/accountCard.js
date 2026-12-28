@@ -1,11 +1,12 @@
 import plugin from "../model/renderPlugin.js"
+import { sendReportImage } from "../model/qqBotDelivery.js"
 import PlayerCard, { CardError } from "../model/accountCard.js"
 
 export class accountCard extends plugin {
   constructor() {
     super({
       name: "原神资料卡",
-      dsc: "按 UID 查询原神社交资料卡",
+      dsc: "查询自己、@成员或指定 UID 的原神社交资料卡",
       event: "message",
       priority: 180,
       rule: [
@@ -26,7 +27,8 @@ export class accountCard extends plugin {
         quality: 92,
       })
       if (!image) throw new CardError("render_failed", "原神卡片生成失败，请稍后再试")
-      await this.reply(image)
+      const sent = await sendReportImage(this.e, image, msg => this.reply(msg))
+      if (sent === false) throw new CardError("send_failed", "原神卡片发送失败，请稍后再试")
       return true
     } catch (error) {
       if (!(error instanceof CardError)) {

@@ -16,11 +16,6 @@
           <img src="{{profileImageUrl}}" alt="{{nickname}}" onerror="this.onerror=null;this.src='{{_res_path}}img/icon/paimon.png'">
         </div>
         <div class="nickname {{nicknameClass}}">{{nickname}}</div>
-        <div class="banner-wave">
-          <svg viewBox="0 0 538 30" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 9 C34 -2 63 -2 91 10 C121 23 152 23 183 10 C214 -3 244 -3 274 10 C305 23 337 23 368 10 C398 -2 429 -2 459 10 C485 20 511 20 538 8 L538 30 L0 30 Z" fill="#f0ebe3"/>
-          </svg>
-        </div>
       </div>
       <div class="left-content">
         <div class="level-bar ar"><span>冒险等阶</span><b>{{adventureRank}}</b></div>
@@ -49,12 +44,27 @@
           <div class="stat-row">
             <img class="stat-icon" src="{{_res_path}}img/card/icons/theater.png" alt="">
             <span class="stat-label">幻想真境剧诗</span>
-            <b class="stat-value {{if theater.hasData}}small{{else}}muted{{/if}}">{{theater.text}}</b>
+            {{if theater.hasData}}
+            <span class="stat-value theater-value">
+              {{if theater.round}}<img class="theater-mark" src="{{_res_path}}img/card/icons/theater-mark.png" alt=""><span>第{{theater.round}}幕</span>{{/if}}
+              {{if theater.difficultyText}}<img class="theater-difficulty" src="{{_res_path}}img/card/icons/theater-difficulty.png" alt=""><span>{{theater.difficultyText}}</span>{{/if}}
+              {{if theater.stars}}<img class="theater-star" src="{{_res_path}}img/card/icons/theater-star.png" alt=""><span>{{theater.stars}}</span>{{/if}}
+            </span>
+            {{else}}
+            <b class="stat-value muted">{{theater.text}}</b>
+            {{/if}}
           </div>
           <div class="stat-row">
             <img class="stat-icon" src="{{_res_path}}img/card/icons/stygian.png" alt="">
             <span class="stat-label">幽境危战</span>
-            <b class="stat-value {{if stygian.hasData}}small{{else}}muted{{/if}}">{{stygian.text}}</b>
+            {{if stygian.badge || stygian.timeText}}
+            <span class="stat-value stygian-value">
+              {{if stygian.badge}}<img class="stygian-badge" src="{{_res_path}}img/card/icons/{{stygian.badge}}" alt="">{{/if}}
+              {{if stygian.timeText}}<span>{{stygian.timeText}}</span>{{/if}}
+            </span>
+            {{else}}
+            <b class="stat-value muted">{{stygian.text}}</b>
+            {{/if}}
           </div>
         </div>
       </div>
@@ -73,10 +83,16 @@
             <img class="char-face" src="{{avatar.faceUrl}}" alt="{{avatar.name}}" onerror="this.onerror=null;this.src='{{_res_path}}img/icon/paimon.png'">
             <img class="element-icon" src="{{_res_path}}img/element/{{avatar.elem}}.png" alt="">
             {{if avatar.constellation > 0}}
-            <span class="cons-badge">{{avatar.constellation}}命</span>
+            <span class="cons-badge{{if avatar.constellation === 6}} full{{/if}}">{{avatar.constellation}}</span>
             {{/if}}
           </div>
-          <div class="char-level">Lv.{{avatar.level}}</div>
+          <div class="char-level {{avatar.levelClass}}">Lv.{{avatar.level}}</div>
+        </article>
+        {{/each}}
+        {{each emptySlots slot}}
+        <article class="char-card empty" aria-hidden="true">
+          <div class="char-art"><img class="empty-placeholder" src="{{_res_path}}img/card/empty-character-slot.png" alt=""></div>
+          <div class="char-level">--</div>
         </article>
         {{/each}}
       </div>
@@ -84,14 +100,6 @@
       <div class="empty-showcase">角色展柜暂未公开</div>
       {{/if}}
     </section>
-  </div>
-  <div class="ornaments" aria-hidden="true">
-    <img class="ornament lbl" src="{{_res_path}}img/card/corners/lbl.png" alt="">
-    <img class="ornament lbr" src="{{_res_path}}img/card/corners/lbr.png" alt="">
-    <img class="ornament rtl" src="{{_res_path}}img/card/corners/rtl.png" alt="">
-    <img class="ornament rtr" src="{{_res_path}}img/card/corners/rtr.png" alt="">
-    <img class="ornament rbl" src="{{_res_path}}img/card/corners/rbl.png" alt="">
-    <img class="ornament rbr" src="{{_res_path}}img/card/corners/rbr.png" alt="">
   </div>
 </div>
 </body>
