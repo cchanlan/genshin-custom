@@ -4,11 +4,11 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const TOKEN_PATTERN = /^gsb_[A-Za-z0-9_-]{43}$/
-export const MISSING_TOKEN_MESSAGE = '当前机器人还没有配置原神 API 鉴权 Token，暂时不能使用一条龙或原神一条龙秘境。\n请加入 QQ 群 972915804 找群主领取 Token，然后私聊机器人发送：\n#原神令牌注册+你的Token'
+export const MISSING_TOKEN_MESSAGE = '当前机器人还没有配置原神 API 鉴权 Token，暂时不能使用一条龙或原神一条龙秘境。\n如已在管理台换绑，请使用原 Token；没有 Token 请加入 QQ 群 972915804 找群主领取。请由机器人主人私聊当前机器人发送：\n#原神令牌注册+你的Token'
 
 export function getBotId(e) {
   if (typeof e === 'string' || typeof e === 'number') return String(e).trim()
-  const candidates = [e?.selfId, e?.self_id, e?.bot?.self_id, e?.bot?.uin, e?.bot?.bot_id, e?.bot_id, globalThis.Bot?.self_id, globalThis.Bot?.uin]
+  const candidates = [e?.self_id, e?.selfId, e?.bot?.uin, e?.bot?.self_id, e?.bot?.bot_id, e?.bot_id, globalThis.Bot?.self_id, globalThis.Bot?.uin]
   for (const value of candidates) {
     const list = Array.isArray(value) ? value : [value]
     for (const item of list) {
@@ -67,6 +67,10 @@ export function saveToken(botId, token, extra = {}) {
   if (!id) throw new Error('无法识别当前机器人')
   if (!TOKEN_PATTERN.test(String(token || ''))) throw new Error('Token 格式不正确')
   const store = readStore()
+  // 仅在服务端已确认注册到新 Bot 后，移除同一枚令牌在本机的旧绑定。
+  for (const [otherId, entry] of Object.entries(store.bots)) {
+    if (otherId !== id && entry?.token === token) delete store.bots[otherId]
+  }
   store.bots[id] = { token: String(token), registeredAt: Date.now(), ...(extra.apiUrl ? { apiUrl: String(extra.apiUrl) } : {}) }
   writeStore(store)
   return tokenStatus(id)

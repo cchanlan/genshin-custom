@@ -146,7 +146,7 @@
       {
         "icon": "ledger",
         "title": "#原神令牌状态",
-        "desc": "查看当前机器人保存的原神 API Token 前缀与注册状态"
+        "desc": "核实当前 Bot 的令牌绑定、权限和有效期"
       },
       {
         "icon": "ledger",

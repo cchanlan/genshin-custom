@@ -2,7 +2,7 @@ import plugin from '../../../lib/plugins/plugin.js'
 import { getOtherUserMention } from '../model/queryIdentity.js'
 import { sendPrivate } from '../model/privateMessage.js'
 import { adminRequest, publicRequest, parseIssueCommand, parseTokenCommand, formatTime } from '../model/apiTokenAdmin.js'
-import { getBotId, saveToken, clearToken, tokenStatus } from '../model/apiTokenStore.js'
+import { getBotId, saveToken, clearToken, loadToken, tokenStatus, MISSING_TOKEN_MESSAGE } from '../model/apiTokenStore.js'
 
 const AT_HEAD = '(?:^\\s*@[^#]*(?=#)|^)'
 
@@ -126,10 +126,14 @@ export class genshinToken extends plugin {
       await this.reply(result.error || 'Token 注册失败，请稍后重试。')
       return true
     }
+    if (!result.token?.id || String(result.token.botId) !== botId) {
+      await this.reply('服务端未确认当前 Bot 的绑定，本机令牌未改动。请稍后重试。')
+      return true
+    }
     let saved = true
     try { saveToken(botId, parsed.token) } catch { saved = false; logger.warn('[原神令牌] 注册成功但本机 Token 保存失败') }
     await this.reply(saved
-      ? '原神 API 令牌注册成功。\n当前机器人已绑定这枚 Token，现在可以使用一条龙和原神一条龙秘境。\nToken 永久有效，如需吊销请联系群主或打开管理台。'
+      ? `原神 API 令牌注册成功。\n当前 Bot：${botId}\n令牌 ID：${result.token.id}\n发送 #原神令牌状态 查看权限和有效期。`
       : 'Token 已在服务端绑定当前机器人，但本机 Token 保存失败。\n请稍后重新私聊发送 #原神令牌注册+Token，让机器人重试保存。')
     return true
   }
@@ -137,12 +141,27 @@ export class genshinToken extends plugin {
   async status() {
     const e = this.e || {}
     const botId = getBotId(e)
-    const saved = tokenStatus(botId)
-    if (!saved) {
-      await this.reply('当前机器人还没有注册原神 API Token。\n请加群 972915804 找群主领取，然后私聊机器人发送：\n#原神令牌注册+你的Token')
+    if (!botId) { await this.reply('暂时无法识别当前机器人。'); return true }
+    const privateMaster = e.isMaster && !e.isGroup && e.group_id == null && e.groupId == null
+    const token = loadToken(botId)
+    if (!token) { await this.reply((privateMaster ? `当前 Bot：${botId}\n` : '') + MISSING_TOKEN_MESSAGE); return true }
+    const result = await publicRequest('/api/v1/token/status', { method: 'POST', body: { token, botId } })
+    if (!result.ok || !Array.isArray(result.scopes)) {
+      const errors = {
+        auth_bot_mismatch: '本机保存的令牌已绑定其他 Bot，当前机器人不可用。换绑后请私聊新机器人发送 #原神令牌注册+原Token。',
+        auth_unregistered: '这枚令牌已解绑，请由机器人主人私聊发送 #原神令牌注册+原Token。',
+        auth_invalid: '本机保存的令牌已失效，请由机器人主人私聊发送 #原神令牌注册+新Token。',
+        auth_expired: '这枚令牌已过期，请联系群主续期。',
+      }
+      await this.reply(errors[result.code] || '本机已保存令牌，暂时无法向服务端核实绑定，请稍后重试。')
       return true
     }
-    await this.reply(`当前机器人已注册原神 API Token。\n前缀：${saved.tokenPrefix}\n注册时间：${formatTime(saved.registeredAt)}\n作用范围：一条龙、原神一条龙秘境\n状态：永久有效，可由群主在管理台吊销`)
+    const scopes = result.scopes.map(s => ({ routine: '一条龙', domain: '一条龙秘境' })[s]).filter(Boolean)
+    const expiry = result.permanent === false ? `到期时间：${formatTime(result.expiresAt)}` : '永久有效'
+    const saved = privateMaster ? tokenStatus(botId) : null
+    const details = saved
+      ? `\n当前 Bot：${botId}\n令牌 ID：${result.id}\n前缀：${saved.tokenPrefix}\n注册时间：${formatTime(saved.registeredAt)}` : ''
+    await this.reply(`服务端已确认绑定当前机器人。${details}\n作用范围：${scopes.join('、') || '暂无'}\n${expiry}`)
     return true
   }
 

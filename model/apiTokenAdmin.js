@@ -42,6 +42,7 @@ async function requestJson(base, pathname, { method = 'GET', body, headers = {},
   try {
     response = await fetch(base + pathname, {
       method,
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', ...(admin ? { 'X-Admin-Secret': secret } : {}), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeout),
@@ -52,7 +53,8 @@ async function requestJson(base, pathname, { method = 'GET', body, headers = {},
   let data = {}
   try { data = await response.json() } catch {}
   if (admin && (response.status === 401 || response.status === 403)) return { ok: false, error: '原神 API 管理密钥不正确，请检查本机配置。' }
-  if (!response.ok) return { ok: false, error: data.message || data.error || `原神 API 返回 ${response.status}` }
+  if (!response.ok) return { ok: false, code: data.error, error: data.message || data.error || `原神 API 返回 ${response.status}` }
+  if (!admin && data?.ok !== true) return { ok: false, error: '服务端未确认令牌状态，请稍后重试。' }
   return { ok: true, ...data }
 }
 

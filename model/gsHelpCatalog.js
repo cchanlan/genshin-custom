@@ -253,8 +253,8 @@ export const helpGroups = [
       },
       {
         "command": "#原神令牌状态",
-        "description": "查看当前机器人保存的原神 API Token 前缀与注册状态",
-        "aliases": "只显示前缀，不显示完整 Token",
+        "description": "核实当前 Bot 的令牌绑定、权限和有效期",
+        "aliases": "主人私聊可核对令牌 ID 和前缀",
         "rules": [
           "genshinToken.status"
         ],

@@ -16,13 +16,14 @@ async function make(stubs={}) {
     memberName: async () => '群友',
     sendPrivate: async (id, text, opts) => { calls.private.push({ id: String(id), text, opts }); return stubs.sendPrivate?.(id, text) || { ok: true } },
     adminRequest: async (path, options) => { calls.admin.push({ path, options }); return stubs.adminRequest?.(path, options) || { ok: true, token: TOKEN, tokens: [] } },
-    publicRequest: async (path, options) => { calls.public.push({ path, options }); return stubs.publicRequest?.(path, options) || { ok: true } },
+    publicRequest: async (path, options) => { calls.public.push({ path, options }); return stubs.publicRequest?.(path, options) || { ok: true, token: { id: 't_1234abcd', botId: options.body.botId } } },
     parseIssueCommand: msg => msg.startsWith('#原神分发发令牌') ? { action: 'issue', note: msg.replace('#原神分发发令牌', '').trim() } : null,
     parseTokenCommand: msg => msg.startsWith('#原神令牌注册+') ? { action: 'register', token: msg.slice('#原神令牌注册+'.length) } : null,
     formatTime: () => '12-24 08:00',
     getBotId: e => String(e.self_id || e.bot?.uin || ''),
     saveToken: (id, token) => { calls.save.push({ id, token }); return stubs.saveToken?.(id, token) },
     clearToken: id => { calls.clear.push(id); return true },
+    loadToken: () => TOKEN,
     tokenStatus: id => ({ tokenPrefix: TOKEN.slice(0, 12) + '…', registeredAt: 1 }),
     logger: { mark() {}, warn() {} },
   }
@@ -75,4 +76,36 @@ test('register reports local save failure without leaking the token', async () =
   assert.match(replies[0], /服务端绑定当前机器人/)
   assert.match(replies[0], /本机 Token 保存失败/)
   assert.equal(replies[0].includes(TOKEN), false)
+})
+
+test('换绑后旧 Bot 不再显示有效；断网和未绑定不能误报或自动注册', async () => {
+  for (const [code, expected] of [['auth_bot_mismatch', /绑定其他 Bot/], ['auth_unregistered', /已解绑/], ['auth_expired', /已过期/], ['auth_invalid', /已失效/], [undefined, /无法向服务端核实/]]) {
+    const { h, replies, calls } = await make({ publicRequest: () => ({ ok: false, code }) })
+    h.e = { self_id: 'old', isGroup: true }
+    await h.status()
+    assert.deepEqual(calls.public.map(c => c.path), ['/api/v1/token/status'])
+    assert.match(replies[0], expected)
+    assert.doesNotMatch(replies[0], /永久有效|gsb_/)
+    assert.equal(calls.save.length + calls.clear.length, 0)
+  }
+})
+test('QQBot 状态核实保留字符串 ID，主人私聊显示令牌 ID，群聊隐藏明细', async () => {
+  const { h, replies, calls } = await make({ publicRequest: () => ({ ok: true, id: 't_1234abcd', permanent: false, expiresAt: 1, scopes: ['domain'] }) })
+  h.e = { self_id: 'app:OPENID', isMaster: true }
+  await h.status()
+  assert.deepEqual(calls.public[0].options.body, { botId: 'app:OPENID', token: TOKEN })
+  assert.match(replies[0], /t_1234abcd/)
+  assert.match(replies[0], /作用范围：一条龙秘境\n到期时间/)
+  assert.equal(replies[0].includes(TOKEN), false)
+  h.e.group_id = 'app:GROUP'
+  await h.status()
+  assert.doesNotMatch(replies[1], /gsb_|t_1234abcd|OPENID/)
+})
+
+test('服务端未确认对应 Bot 时不替换本地令牌', async () => {
+  const { h, replies, calls } = await make({ publicRequest: () => ({ ok: true, token: { id: 't_1234abcd', botId: 'different' } }) })
+  h.e = { self_id: 'current', msg: '#原神令牌注册+' + TOKEN }
+  await h.register()
+  assert.equal(calls.save.length, 0)
+  assert.match(replies[0], /未确认/)
 })
