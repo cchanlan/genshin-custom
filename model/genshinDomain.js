@@ -1,5 +1,5 @@
-export const domainRule = '^#原神秘境(?:$|\\s*\\+|\\s*\\d{1,4}(?:\\s*\\+?\\s*\\d{1,2})?$)'
-export const domainRunHelp = '格式：#原神秘境+秘境编号+次数，例如 #原神秘境+8+3。也可以先发 #原神秘境 看图，再直接回复秘境编号（如 8 或 8+3）。秘境编号填图鉴中的 01～10，也支持 dungeonId；次数为1～5的整数，不填次数则按当前浓缩树脂数量（最多5次）。执行前会先检查浓缩树脂，不足不会进入秘境。'
+export const domainRule = '^#原神秘境(?:$|\\s*\\+?\\s*\\d{1,4}$)'
+export const domainRunHelp = '格式：#原神秘境+秘境编号，例如 #原神秘境+8 或 #原神秘境8。也可以先发 #原神秘境 看图，再直接回复秘境编号（如 8）。秘境编号填图鉴中的 01～10，也支持 dungeonId；按当前浓缩树脂数量自动刷取（最多5次）。执行前会先检查浓缩树脂，不足不会进入秘境。'
 export const domainPickTimeoutSeconds = 60
 export const domainPickPrompt = '请在1分钟内选择秘境编号，或者发送取消来取消此次秘境任务。'
 export const domainPickTimeoutText = '1分钟内未选择秘境编号，已取消此次秘境任务。'
@@ -76,26 +76,20 @@ export function findDomainByRef(ref) {
 
 export function parseDomainReply(message = '') {
   const text = String(message || '').trim().replaceAll('：', ':')
-  const match = /^(\d{1,4})(?:\s*\+?\s*(\d{1,2}))?$/.exec(text)
+  const match = /^(\d{1,4})$/.exec(text)
   if (!match) return null
   const domain = findDomainByRef(match[1])
   if (!domain) return { action:'invalid', message:'秘境编号不在白名单中。'+domainRunHelp }
-  const rawCount = match[2]
-  if (rawCount === undefined) return { action:'run', domain, count:null }
-  const count = Number(rawCount)
-  if (!Number.isInteger(count) || count < 1 || count > 5) return { action:'invalid', message:'次数须为1～5的整数。'+domainRunHelp }
-  return { action:'run', domain, count }
+  return { action:'run', domain, count:null }
 }
 export function parseDomainCommand(message = '') {
   const text = String(message).trim()
   if (text === '#原神秘境') return {action:'guide'}
-  const match = /^#原神秘境\s*\+\s*(\d{1,4})(?:\s*\+\s*(\d{1,2}))?$/.exec(text)
+  const match = /^#原神秘境\s*\+?\s*(\d{1,4})$/.exec(text)
   if (!match) return {action:'invalid',message:domainRunHelp}
   const domain = findDomainByRef(match[1])
   if (!domain) return {action:'invalid',message:'秘境编号不在白名单中。'+domainRunHelp}
-  const count = match[2] === undefined ? null : Number(match[2])
-  if (count !== null && (!Number.isInteger(count) || count < 1 || count > 5)) return {action:'invalid',message:'次数须为1～5的整数。'+domainRunHelp}
-  return {action:'run',domain,count}
+  return {action:'run',domain,count:null}
 }
 
 export function domainRunText(result = {}) {
