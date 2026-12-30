@@ -172,7 +172,7 @@ async function runBalanceAttempt({ apiUrl, uid, owner, device, fp, credentials =
       onStats?.({ ...stats }); resolve(result)
     }
     const fail = () => finish({ completed: false, transportFailure:true, startSent:true, message: '余额API连接或本机网络请求未完成，请稍后再试' })
-    const timer = setTimeout(() => finish({ completed: false, transportFailure:true, startSent:true, message: timeoutMessage() }), mode==='routine'?910000:mode==='domain'?900000:240000)
+    const timer = setTimeout(() => finish({ completed: false, transportFailure:true, startSent:true, message: timeoutMessage() }), mode==='routine'?910000:mode==='domain'?1800000:240000)
     const send = message => {
       if (ended || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4 * MAX_BODY) throw new Error('连接不可用')
       ws.send(JSON.stringify(message))

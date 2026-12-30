@@ -1,5 +1,6 @@
-export const domainRule = '^#原神秘境(?:$|\\s*\\+?\\s*\\d{1,4}$)'
-export const domainRunHelp = '格式：#原神秘境+秘境编号，例如 #原神秘境+8 或 #原神秘境8。也可以先发 #原神秘境 看图，再直接回复秘境编号（如 8）。秘境编号填图鉴中的 01～10，也支持 dungeonId；按当前浓缩树脂数量自动刷取（最多5次）。执行前会先检查浓缩树脂，不足不会进入秘境。'
+export const domainRule = '^#原神秘境(?:$|\\s*\\+?\\s*\\d{1,4}(?:\\s*\\+\\s*\\d{1,4})?$)'
+export const domainMaxCount = 20
+export const domainRunHelp = '格式：#原神秘境+秘境编号[+次数]，例如 #原神秘境+8、#原神秘境8、#原神秘境2+10。也可以先发 #原神秘境 看图，再直接回复秘境编号或 编号+次数（如 8 或 2+10）。秘境编号填图鉴中的 01～10，也支持 dungeonId。不带次数时按当前浓缩树脂数量自动刷取（最多5次）；带次数时先用浓缩树脂，用完再用脆弱树脂（月亮，每次领奖1个、给3倍奖励），开始前按浓缩树脂和脆弱树脂检查是否够次数（浓缩数+脆弱数），不足不会进入秘境。'
 export const domainPickTimeoutSeconds = 60
 export const domainPickPrompt = '请在1分钟内选择秘境编号，或者发送取消来取消此次秘境任务。'
 export const domainPickTimeoutText = '1分钟内未选择秘境编号，已取消此次秘境任务。'
@@ -76,26 +77,33 @@ export function findDomainByRef(ref) {
 
 export function parseDomainReply(message = '') {
   const text = String(message || '').trim().replaceAll('：', ':')
-  const match = /^(\d{1,4})$/.exec(text)
+  const match = /^(\d{1,4})(?:\s*\+\s*(\d{1,4}))?$/.exec(text)
   if (!match) return null
   const domain = findDomainByRef(match[1])
   if (!domain) return { action:'invalid', message:'秘境编号不在白名单中。'+domainRunHelp }
-  return { action:'run', domain, count:null }
+  const count = match[2] === undefined ? null : Number(match[2])
+  if (count !== null && (count < 1 || count > domainMaxCount)) return { action:'invalid', message:'次数须为1～'+domainMaxCount+'的整数。'+domainRunHelp }
+  return { action:'run', domain, count }
 }
 export function parseDomainCommand(message = '') {
   const text = String(message).trim()
   if (text === '#原神秘境') return {action:'guide'}
-  const match = /^#原神秘境\s*\+?\s*(\d{1,4})$/.exec(text)
+  const match = /^#原神秘境\s*\+?\s*(\d{1,4})(?:\s*\+\s*(\d{1,4}))?$/.exec(text)
   if (!match) return {action:'invalid',message:domainRunHelp}
   const domain = findDomainByRef(match[1])
   if (!domain) return {action:'invalid',message:'秘境编号不在白名单中。'+domainRunHelp}
-  return {action:'run',domain,count:null}
+  const count = match[2] === undefined ? null : Number(match[2])
+  if (count !== null && (count < 1 || count > domainMaxCount)) return {action:'invalid',message:'次数须为1～'+domainMaxCount+'的整数。'+domainRunHelp}
+  return {action:'run',domain,count}
 }
 
 export function domainRunText(result = {}) {
   if (result?.completed === true) {
     const sets = Object.entries(result.five_star_by_set || {}).map(([name, count]) => name + ' ' + count + ' 件').join('；')
-    return '原神秘境完成：' + (result.domain?.name || '白名单秘境') + ' · ' + result.claims + '/' + result.runs + ' 次通关并领取，消耗浓缩树脂 ' + (result.condensed_resin_used ?? result.claims ?? 0) + ' 个。\n五星圣遗物 ' + (result.five_star_total ?? 0) + ' 件' + (sets ? '（' + sets + '）' : '') + '。'
+    const originalPoints = Number(result.original_resin_spent ?? (Number(result.original_resin_used) || 0) * 20) || 0
+    const fragileUsed = Number(result.fragile_resin_used) || 0
+    const resinText = '消耗浓缩树脂 ' + (result.condensed_resin_used ?? result.claims ?? 0) + ' 个' + (originalPoints ? '、原粹树脂 ' + originalPoints + ' 点' : '') + (fragileUsed ? '、脆弱树脂 ' + fragileUsed + ' 个' : '')
+    return '原神秘境完成：' + (result.domain?.name || '白名单秘境') + ' · ' + result.claims + '/' + result.runs + ' 次通关并领取，' + resinText + '。\n五星圣遗物 ' + (result.five_star_total ?? 0) + ' 件' + (sets ? '（' + sets + '）' : '') + '。'
   }
   return result?.message || '原神秘境暂未完成，请在游戏内核对；本次不会自动重试。'
 }

@@ -6,6 +6,7 @@ import { runGameOperation, isGameOperationOwner } from './gameOperationQueue.js'
 import { resolveGenshinClientChannel } from './gameChannel.js'
 import { acquireBiliSession } from './biliSession.js'
 import { MISSING_TOKEN_MESSAGE, loadToken } from './apiTokenStore.js'
+import { domainMaxCount } from './genshinDomain.js'
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex')
 const notSent = message => ({completed:false,status:'not_sent',message})
@@ -21,7 +22,7 @@ export async function runDomain({ uid, owner, ck, device, userId, loginUserId, s
   userId = String(userId ?? '')
   if (!domain || !Number.isInteger(Number(domain.order)) || !Number.isInteger(Number(domain.dungeon_id))) return notSent('未找到指定的白名单秘境。')
   const autoCount = count === null || count === undefined || count === 0
-  if (!autoCount && (!Number.isInteger(count) || count < 1 || count > 5)) return notSent('次数须为1～5的整数。')
+  if (!autoCount && (!Number.isInteger(count) || count < 1 || count > domainMaxCount)) return notSent('次数须为1～'+domainMaxCount+'的整数。')
   const channel = resolveGenshinClientChannel(source, ck, biliCredential)
   if (channel === null) return notSent('游戏渠道与登录凭据不匹配，请重新绑定账号后重试。')
   const biliPc = channel === 'bilibili_pc'
@@ -74,6 +75,7 @@ export async function runDomain({ uid, owner, ck, device, userId, loginUserId, s
       })
       if (String(result?.code || '').startsWith('auth_')) return notSent(result.message || MISSING_TOKEN_MESSAGE)
       if (result?.status === 'insufficient_condensed_resin' && result.requestId === requestId && Number(result.required) === targetCount && Number.isInteger(result.available)) return result
+      if (result?.status === 'insufficient_resin' && result.requestId === requestId && Number(result.required) === targetCount) return result
       if (autoCount && result?.completed === true && Array.isArray(result.artifacts) && result.requestId === requestId && String(result.uid) === String(uid)) return result
       if (validDomainResult(result, uid, domain, targetCount, requestId)) return result
       if (result?.status && ['blocked', 'unknown', 'failed', 'failed_before_start', 'not_sent'].includes(result.status)) return { ...result, uid: Number(uid), requestId, domainOrder: Number(domain.order), dungeonId: Number(domain.dungeon_id), count: targetCount, completed: false }

@@ -12,8 +12,10 @@
  </section>
 
  <section class="content">
-  <div class="summary-grid">
+  <div class="summary-grid"{{if fragile}} style="grid-template-columns:repeat(4,1fr)"{{else if original}} style="grid-template-columns:repeat(3,1fr)"{{/if}}>
    <div class="summary-card violet"><span>消耗浓缩树脂</span><strong>×{{condensed}}</strong></div>
+   {{if original}}<div class="summary-card teal"><span>消耗原粹树脂</span><strong>×{{originalPoints}}<small>点</small></strong></div>{{/if}}
+   {{if fragile}}<div class="summary-card"><span>消耗脆弱树脂</span><strong>×{{fragile}}<small>个</small></strong></div>{{/if}}
    <div class="summary-card gold"><span>五星圣遗物</span><strong>{{total}}<small>件</small></strong></div>
   </div>
 
