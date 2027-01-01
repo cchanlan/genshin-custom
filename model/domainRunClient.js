@@ -13,7 +13,7 @@ const notSent = message => ({completed:false,status:'not_sent',message})
 const unknown = (message='秘境操作结果尚未确认，请在游戏内核对；本次不会自动重试。') => ({completed:false,status:'unknown',message})
 
 function validDomainResult(result, uid, domain, count, requestId) {
-  return result?.completed === true && String(result.uid) === String(uid) && result.requestId === requestId && Number(result.domainOrder) === Number(domain.order) && Number(result.runs) === count && Number(result.claims) === count && Array.isArray(result.artifacts)
+  return result?.completed === true && String(result.uid) === String(uid) && result.requestId === requestId && Number(result.domainOrder) === Number(domain.order) && Number(result.runs) === count && Number(result.claims) === count && (Array.isArray(result.artifacts) || Array.isArray(result.materials))
 }
 
 export async function runDomain({ uid, owner, ck, device, userId, loginUserId, selfId, source, biliCredential, domain, count, eventKey = '', onStart, onQueued, canContinue, actionToken, sessionTransport = runBalanceSession }) {

@@ -3,7 +3,7 @@ import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
 import NoteUser from '../model/mys/NoteUser.js'
-import {domainRule,domainData,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
+import {domainRule,galleryData,sundayText,domainText,parseDomainCommand,parseDomainReply,domainRunHelp,domainRunText,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
 import {buildDomainDropReport} from '../model/genshinDomainReport.js'
 import {craftIdentity} from '../model/resinCraft.js'
 import {runDomain} from '../model/domainRunClient.js'
@@ -11,29 +11,30 @@ import {loadBiliPcGameCredential} from '../model/biliPcQrLogin.js'
 import {eventUserId} from '../model/queryIdentity.js'
 
 const guideTpl = fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url))
+const galleryTpl = fileURLToPath(new URL('../resources/html/genshinDomain/gallery.html',import.meta.url))
 const reportTpl = fileURLToPath(new URL('../resources/html/genshinDomain/report.html',import.meta.url))
 const resPath = new URL('../resources/',import.meta.url).href
 
 export class genshinDomain extends plugin {
- constructor(){super({name:'原神秘境',dsc:'#原神秘境 白名单圣遗物副本与刷取',event:'message',priority:299,rule:[{reg:domainRule,fnc:'domain'}]})}
+ constructor(){super({name:'原神秘境',dsc:'#圣遗物秘境 / #天赋秘境 / #武器秘境 图鉴与刷取',event:'message',priority:299,rule:[{reg:domainRule,fnc:'domain'}]})}
  async domain(){
   const command=parseDomainCommand(this.e?.msg||'')
-  if(command.action==='guide')return this.guide(true)
+  if(command.action==='gallery')return this.gallery(command.gallery)
+  if(command.action==='sunday'){await this.reply(sundayText(command.kind));return true}
   if(command.action==='invalid'){await this.reply(command.message||domainRunHelp);return true}
   return this.run(command)
  }
- async guide(waitForPick=false){
+ async gallery(kind){
   let sent=false
   try{
-   const image=await puppeteer.screenshot('genshin-domain',{...domainData(),saveId:'genshin-domain',imgType:'png',tplFile:guideTpl,_res_path:resPath})
+   const tpl=kind==='artifact'?guideTpl:galleryTpl
+   const image=await puppeteer.screenshot('genshin-domain',{...galleryData(kind),saveId:'genshin-domain-'+kind,imgType:'png',tplFile:tpl,_res_path:resPath})
    sent=await sendReportImage(this.e,image,msg=>this.reply(msg))
    if(sent===null)return true
   }catch{logger.warn('[原神秘境] 图片生成失败，改为文字列表')}
   if(!sent)await this.reply(domainText())
-  if(waitForPick){
-   this.setContext('domainPick',false,domainPickTimeoutSeconds,domainPickTimeoutText)
-   await this.reply(domainPickPrompt)
-  }
+  this.setContext('domainPick',false,domainPickTimeoutSeconds,domainPickTimeoutText)
+  await this.reply(domainPickPrompt)
   return true
  }
  async domainPick(){
@@ -45,6 +46,7 @@ export class genshinDomain extends plugin {
   }
   this.finish('domainPick')
   if(command.action==='invalid'){await this.reply(command.message||domainRunHelp);return true}
+  if(command.action==='sunday'){await this.reply(sundayText(command.kind));return true}
   return this.run(command)
  }
  async run(command){
@@ -63,7 +65,7 @@ export class genshinDomain extends plugin {
    onQueued:position=>this.reply('已加入游戏操作队列，当前排第 '+position+' 位。'),
    canContinue:async()=>{try{const current=craftIdentity(await NoteUser.create(e),e);return !current.message&&current.uid===identity.uid&&current.owner===identity.owner&&current.userId===identity.userId&&String(current.source||'official')===String(identity.source||'official')&&String(current.selfId||'')===String(identity.selfId||'')&&current.ck===identity.ck}catch{return false}},
   })
-  if(result?.completed===true && Array.isArray(result.artifacts)){
+  if(result?.completed===true && (Array.isArray(result.artifacts) || Array.isArray(result.materials))){
    try{
     const image=await puppeteer.screenshot('genshin-domain-run',{...buildDomainDropReport(result),saveId:'genshin-domain-run-'+result.uid+'-'+command.domain.dungeonId+'-'+(requestedCount??result.runs??'auto')+'-'+Date.now(),imgType:'png',tplFile:reportTpl,_res_path:resPath})
     if(await sendReportImage(this.e,image,msg=>this.reply(msg))!==false)return true

@@ -1,46 +1,69 @@
 @font-face{font-family:HY;src:url('../../font/HYWenHei-55W.ttf')}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:HY,'Microsoft YaHei',sans-serif;background:#f9fbff;color:#425b7c}
-.domain-guide{width:428px;background:#fff;overflow:hidden}
-.hero{height:180px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 0 0,#f2edfd,transparent 62%),radial-gradient(ellipse at 90% 35%,#e1f0ff,transparent 68%),#f8fbff}
-.hero:after{content:'';position:absolute;left:0;right:0;bottom:0;height:42px;background:linear-gradient(transparent,#fff);z-index:2}
-header{display:flex;justify-content:space-between;padding:17px 16px;color:#8095b7;font-size:8px;letter-spacing:1.2px;position:relative;z-index:3}
-header i{font-style:normal;color:#baa2d2;margin:0 7px}
-header>span:last-child:not(:first-child){padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.76);box-shadow:0 2px 8px rgba(99,123,162,.08);color:#7288ad;letter-spacing:1.2px}
-.character{position:absolute;right:-150px;top:2px;width:480px;height:192px;object-fit:contain;mask-image:linear-gradient(90deg,transparent 16%,#000 36%),linear-gradient(transparent,#000 12%,#000 62%,transparent 86%);mask-composite:intersect}
-.hero-copy{position:relative;z-index:3;margin:4px 0 0 20px;width:310px}
-h1{font-size:30px;font-weight:normal;letter-spacing:2.5px;color:#496c9d;margin:12px 0 8px}
-.title-rule{display:flex;align-items:center;gap:9px;color:#baacd2}
-.title-rule i{width:35px;height:2px;background:#c6b7db}
-.title-rule span{font-size:15px}
-.orbit{position:absolute;right:30px;top:28px;width:120px;height:120px;border:1px solid #e1e5f3;border-radius:50%}
-.orbit-inner{position:absolute;right:44px;top:42px;width:90px;height:90px;border:1px dashed #e7e0f2;border-radius:50%}
-.domains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 8px 8px}
-.domain-card{position:relative;width:100%;padding:6px 7px 5px;border-radius:12px;background:linear-gradient(145deg,#f4f8fe,#f8faff);border:1px solid #e6eef8;overflow:hidden}
+.domain-guide{width:460px;background:#fff;overflow:hidden}
+.hero{height:140px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 0 0,#f2edfd,transparent 62%),radial-gradient(ellipse at 90% 35%,#e1f0ff,transparent 68%),#f8fbff}
+.hero:after{content:'';position:absolute;left:0;right:0;bottom:0;height:30px;background:linear-gradient(transparent,#fff);z-index:2}
+header{display:flex;justify-content:space-between;padding:11px 12px;color:#8095b7;font-size:7px;letter-spacing:1px;position:relative;z-index:3}
+header i{font-style:normal;color:#baa2d2;margin:0 5px}
+header>span:last-child:not(:first-child){padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.76);box-shadow:0 2px 6px rgba(99,123,162,.08);color:#7288ad;letter-spacing:1px}
+.character{position:absolute;right:-80px;top:0;width:360px;height:140px;object-fit:contain;mask-image:linear-gradient(90deg,transparent 16%,#000 36%),linear-gradient(transparent,#000 12%,#000 62%,transparent 86%);mask-composite:intersect}
+.hero-copy{position:relative;z-index:3;margin:4px 0 0 16px;width:250px}
+h1{font-size:24px;font-weight:normal;letter-spacing:1.5px;color:#496c9d;margin:6px 0 5px}
+.title-rule{display:flex;align-items:center;gap:6px;color:#baacd2}
+.title-rule i{width:22px;height:2px;background:#c6b7db}
+.title-rule span{font-size:11px}
+.orbit{position:absolute;right:20px;top:20px;width:84px;height:84px;border:1px solid #e1e5f3;border-radius:50%}
+.orbit-inner{position:absolute;right:30px;top:30px;width:64px;height:64px;border:1px dashed #e7e0f2;border-radius:50%}
+.sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 8px 10px;align-items:start}
+.domains{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.domain-section{min-width:0}
+.domain-card{position:relative;width:100%;padding:5px 6px 4px;border-radius:9px;background:linear-gradient(145deg,#f4f8fe,#f8faff);border:1px solid #e6eef8;overflow:hidden}
 .domain-card:before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#b7d0ee,#d9c9e9,transparent)}
 .domain-card.violet{background:linear-gradient(145deg,#f8f5fc,#f6f8fd);border-color:#ebe5f3}
 .domain-card.violet:before{background:linear-gradient(90deg,#cbb9df,#d9cce8,transparent)}
 .domain-card.gold{background:linear-gradient(145deg,#fcf9f2,#f5f8fd);border-color:#f0e8db}
 .domain-card.gold:before{background:linear-gradient(90deg,#d9c398,#e8d9bd,transparent)}
-.card-head{display:flex;align-items:center;min-height:25px;padding-bottom:3px;margin-bottom:2px;border-bottom:1px solid rgba(222,231,242,.8)}
-.card-number{width:22px;flex:none;font:13px Georgia,serif;color:#bccae0;padding-top:1px}
+.card-head{display:flex;align-items:center;min-height:20px;padding-bottom:2px;margin-bottom:2px;border-bottom:1px solid rgba(222,231,242,.8)}
+.card-number{width:17px;flex:none;font:10px Georgia,serif;color:#bccae0;padding-top:1px}
 .violet .card-number{color:#cbbcdb}.gold .card-number{color:#d2c09f}
 .domain-title{min-width:0}
-.domain-title h3{font-size:15px;line-height:1.2;font-weight:normal;letter-spacing:1.1px;color:#58779f}
+.domain-title h3{font-size:12.5px;line-height:1.2;font-weight:normal;letter-spacing:.7px;color:#58779f}
 .violet .domain-title h3{color:#83729f}.gold .domain-title h3{color:#a38758}
-.domain-title p{font-size:7.5px;line-height:1.4;color:#9ca9bc;margin-top:2px;letter-spacing:.4px}
+.domain-title p{font-size:6.5px;line-height:1.35;color:#9ca9bc;margin-top:1px;letter-spacing:.3px}
 .sets{display:flex;flex-direction:column}
-.set-row{display:flex;align-items:center;gap:5px;min-height:30px}
+.set-row{display:flex;align-items:center;gap:4px;min-height:22px}
 .set-row+.set-row{margin-top:1px;padding-top:2px;border-top:1px dashed #e3eaf4}
 .set-title{order:2;display:flex;align-items:center;min-width:0;flex:1}
-.set-title strong{font-size:10.5px;line-height:1.25;font-weight:normal;letter-spacing:.2px;color:#5d789e}
+.set-title strong{font-size:9px;line-height:1.25;font-weight:normal;letter-spacing:.2px;color:#5d789e}
 .violet .set-title strong{color:#7e7197}.gold .set-title strong{color:#967f59}
 .slots{order:1;display:flex;flex:none}
-.slot{width:28px;text-align:center;flex:none}
-.slot-frame{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:rgba(255,255,255,.8);border:1px solid #e0e9f4;box-shadow:0 3px 8px rgba(88,118,154,.08)}
-.violet .slot-frame{border-color:#e9dff2;box-shadow:0 3px 8px rgba(123,102,147,.07)}
-.gold .slot-frame{border-color:#eee3d1;box-shadow:0 3px 8px rgba(151,127,84,.07)}
-.slot img{width:26px;height:26px;object-fit:contain;display:block}
+.slot{width:20px;text-align:center;flex:none}
+.slot-frame{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.8);border:1px solid #e0e9f4;box-shadow:0 2px 5px rgba(88,118,154,.08)}
+.violet .slot-frame{border-color:#e9dff2;box-shadow:0 2px 5px rgba(123,102,147,.07)}
+.gold .slot-frame{border-color:#eee3d1;box-shadow:0 2px 5px rgba(151,127,84,.07)}
+.slot img{width:18px;height:18px;object-fit:contain;display:block}
 
 /* 2x rasterization keeps Chinese text, artifact icons and thin borders crisp in chat. */
 .domain-guide{zoom:2}
+
+.section-head{display:flex;align-items:center;gap:6px;margin:0 6px 5px;padding:5px 8px;border-radius:8px;background:linear-gradient(90deg,#eef4fc,#f8fbff);border:1px solid #e3edf8}
+.section-head span{font-size:11px;color:#55749c;letter-spacing:1px}
+.section-head i{flex:1;height:1px;background:linear-gradient(90deg,#e3ecf7,transparent)}
+.section-head small{font-size:8px;color:#9fb0c6}
+.domain-section.talent .section-head{background:linear-gradient(90deg,#f7f1fb,#fbf9fe);border-color:#ece2f4}
+.domain-section.talent .section-head span{color:#7f6d9b}
+.domain-section.weapon .section-head{background:linear-gradient(90deg,#fbf6ec,#fdfbf6);border-color:#efe5d3}
+.domain-section.weapon .section-head span{color:#9a8358}
+
+.material-card .material-list{display:flex;flex-direction:column;gap:1px}
+.material-row{display:flex;align-items:center;gap:4px;min-height:22px}
+.material-icon{width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.82);border:1px solid #e2ebf5;display:flex;align-items:center;justify-content:center;flex:none}
+.violet .material-icon{border-color:#e6def0}
+.gold .material-icon{border-color:#eee2cf}
+.material-icon img{width:18px;height:18px;object-fit:contain;display:block}
+.material-name{font-size:9.5px;line-height:1.3;color:#5f7a9f;letter-spacing:.2px}
+
+/* 2027-01-01 三张分图鉴：圣遗物图鉴（index.html）与材料图鉴（gallery.html） */
+.artifact-domains{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 6px 8px}
+.material-domains{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 6px 8px}

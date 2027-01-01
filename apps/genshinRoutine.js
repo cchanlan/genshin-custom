@@ -5,7 +5,7 @@ import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import {fileURLToPath} from 'node:url'
 import NoteUser from '../model/mys/NoteUser.js'
 import {routineRule,parseRoutineCommand,routineHelp,routineIdentity,routineText,routineEstimate,displayTime} from '../model/genshinRoutine.js'
-import {domainData,domainText,parseDomainReply,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
+import {domainData,galleryData,domainText,parseDomainReply,domainPickTimeoutSeconds,domainPickPrompt,domainPickTimeoutText,domainPickCancelText} from '../model/genshinDomain.js'
 import {runGenshinRoutine,checkRoutineCredentials} from '../model/genshinRoutineClient.js'
 import {createRoutineScheduler} from '../model/genshinRoutineSchedule.js'
 import {routineStore} from '../model/genshinRoutineStore.js'
@@ -84,7 +84,7 @@ export class genshinRoutine extends plugin {
  async pickDomain(){
   let sent=false
   try{
-   const image=await puppeteer.screenshot('genshin-domain',{...domainData(),saveId:'genshin-domain',imgType:'png',tplFile:fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url)),_res_path:new URL('../resources/',import.meta.url).href})
+   const image=await puppeteer.screenshot('genshin-domain',{...galleryData('artifact'),saveId:'genshin-domain',imgType:'png',tplFile:fileURLToPath(new URL('../resources/html/genshinDomain/index.html',import.meta.url)),_res_path:new URL('../resources/',import.meta.url).href})
    sent=await sendReportImage(this.e,image,msg=>this.reply(msg))
    if(sent===null)return true
   }catch{logger.warn('[原神一条龙] 秘境图生成失败，改用文字列表')}

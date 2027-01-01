@@ -7,34 +7,38 @@
   <header><span>GENSHIN IMPACT <i>✦</i> 秘境副本</span></header>
   <div class="hero-copy">
    <h1>{{title}}</h1>
-   <div class="title-rule"><i></i><span>✧</span></div>
+   <div class="title-rule"><i></i><span>{{subtitle}}</span></div>
   </div>
  </section>
 
-
- <section class="domains">
- {{each domains domain}}
-  <article class="domain-card {{domain.tone}}">
-   <div class="card-head">
-    <span class="card-number">{{domain.number}}</span>
-    <div class="domain-title"><h3>{{domain.name}}</h3><p>{{domain.region}}</p></div>
+ {{each sections section}}
+ <section class="domain-section {{section.key}}">
+  <div class="section-head"><span>{{section.title}}</span><i></i><small>{{section.count}} 个</small></div>
+  <div class="domains artifact-domains">
+   {{each section.domains domain}}
+   <article class="domain-card {{domain.tone}}">
+    <div class="card-head">
+     <span class="card-number">{{domain.number}}</span>
+     <div class="domain-title"><h3>{{domain.name}}</h3><p>{{domain.region}}</p></div>
     </div>
-   <div class="sets">
-    {{each domain.sets artifactSet}}
-    <div class="set-row">
-     <div class="set-title"><strong>{{artifactSet.name}}</strong></div>
-     <div class="slots">
-      {{each artifactSet.icons icon}}
-      <div class="slot">
-       <span class="slot-frame"><img src="{{_res_path}}{{icon.src}}" alt="{{artifactSet.name}}"></span>
+    <div class="sets">
+     {{each domain.sets artifactSet}}
+     <div class="set-row">
+      <div class="set-title"><strong>{{artifactSet.name}}</strong></div>
+      <div class="slots">
+       {{each artifactSet.icons icon}}
+       <div class="slot">
+        <span class="slot-frame"><img src="{{_res_path}}{{icon.src}}" alt="{{artifactSet.name}}"></span>
+       </div>
+       {{/each}}
       </div>
-      {{/each}}
      </div>
+     {{/each}}
     </div>
-    {{/each}}
-   </div>
-  </article>
- {{/each}}
+   </article>
+   {{/each}}
+  </div>
  </section>
+ {{/each}}
 
 </main></body></html>

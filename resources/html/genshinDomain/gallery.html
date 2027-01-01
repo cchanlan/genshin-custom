@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="stylesheet" href="{{_res_path}}html/genshinDomain/index.css"></head><body>
+<main id="container" class="domain-guide">
+ <section class="hero">
+  <div class="orbit"></div><div class="orbit-inner"></div>
+  <img class="character" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+  <header><span>GENSHIN IMPACT <i>✦</i> 秘境副本</span></header>
+  <div class="hero-copy">
+   <h1>{{title}}</h1>
+   <div class="title-rule"><i></i><span>{{subtitle}}</span></div>
+  </div>
+ </section>
+
+ {{each sections section}}
+ <section class="domain-section {{section.key}}">
+  <div class="section-head"><span>{{section.title}}</span><i></i><small>{{section.count}} 个</small></div>
+  <div class="domains material-domains">
+   {{each section.domains domain}}
+   <article class="domain-card material-card {{domain.tone}}">
+    <div class="card-head">
+     <span class="card-number">{{domain.number}}</span>
+     <div class="domain-title"><h3>{{domain.name}}</h3><p>{{domain.region}} · {{domain.kindLabel}}</p></div>
+    </div>
+    <div class="material-list">
+     {{each domain.materials material}}
+     <div class="material-row">
+      <span class="material-icon"><img src="{{_res_path}}{{material.src}}" alt="{{material.name}}"></span>
+      <span class="material-name">{{material.name}}</span>
+     </div>
+     {{/each}}
+    </div>
+   </article>
+   {{/each}}
+  </div>
+ </section>
+ {{/each}}
+
+</main></body></html>

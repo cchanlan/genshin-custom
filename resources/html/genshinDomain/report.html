@@ -11,6 +11,27 @@
    </div>
  </section>
 
+ {{if isMaterial}}
+ <section class="content material-report">
+  <div class="summary-grid">
+   <div class="summary-card violet"><span>消耗浓缩树脂</span><strong>×{{condensed}}</strong></div>
+   <div class="summary-card gold"><span>获得材料</span><strong>{{total}}<small>件</small></strong></div>
+  </div>
+  <div class="section-title"><h2>材料收获</h2></div>
+  <div class="set-overview">
+   {{each summary item}}
+   <article class="set-card {{item.tone}}">
+    <div class="set-icon"><img src="{{_res_path}}{{item.icon}}" alt="{{item.name}}"></div>
+    <div class="set-copy">
+     <div class="set-name"><strong>{{item.name}}</strong><span>{{item.count}} 件</span></div>
+     <div class="bar"><i style="width:{{item.percentage}}%"></i></div>
+     <small>{{item.percentage}}% · {{item.name}} ×{{item.count}}</small>
+    </div>
+   </article>
+   {{/each}}
+  </div>
+ </section>
+ {{else}}
  <section class="content">
   <div class="summary-grid"{{if fragile}} style="grid-template-columns:repeat(4,1fr)"{{else if original}} style="grid-template-columns:repeat(3,1fr)"{{/if}}>
    <div class="summary-card violet"><span>消耗浓缩树脂</span><strong>×{{condensed}}</strong></div>
@@ -61,4 +82,5 @@
   {{/each}}
 
  </section>
+ {{/if}}
 </main></body></html>

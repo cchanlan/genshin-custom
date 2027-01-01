@@ -2,7 +2,7 @@ const integer = value => Number.isInteger(value) && value >= 0
 
 export function validDomainRoutineResult(result, uid) {
   if (!result || result.mode !== 'domain' || String(result.uid) !== String(uid) || result.completed !== true) return false
-  if (!Number.isInteger(result.domainOrder) || result.domainOrder < 1 || result.domainOrder > 10 ||
+  if (!Number.isInteger(result.domainOrder) || result.domainOrder < 1 || result.domainOrder > 26 ||
     !Number.isInteger(result.dungeonId) || result.dungeonId <= 0) return false
   if (result.status === 'skipped') return result.reason === 'insufficient_condensed_resin' &&
     result.runs === 0 && result.clears === 0 && result.claims === 0 &&

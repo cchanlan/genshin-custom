@@ -98,7 +98,7 @@ export function createRoutineRunner({store=routineStore(),clock=Date.now,sleep=d
     await store.archive(id,record);record=null
    }
    if(record && allKeys.some(k=>record.steps[k]?.state==='done'&&!stepComplete(k,record.steps[k].result)))throw Error('invalid confirmed step')
-    if(record?.domain&&(!Number.isInteger(record.domain.order)||record.domain.order<1||record.domain.order>10||!Number.isInteger(record.domain.dungeonId)||record.domain.dungeonId<=0))throw Error('invalid routine domain')
+    if(record?.domain&&(!Number.isInteger(record.domain.order)||record.domain.order<1||record.domain.order>26||!Number.isInteger(record.domain.dungeonId)||record.domain.dungeonId<=0))throw Error('invalid routine domain')
    const requiredDaily=record?.version>=4?dailyKeys:record?.version>=3||record?.steps?.battlepass?dailyKeys.filter(k=>k!=='mail'):dailyKeys.filter(k=>!['battlepass','mail'].includes(k))
    if(record?.status==='completed'&&!requiredDaily.every(k=>record.steps[k]?.state==='done'&&stepComplete(k,record.steps[k].result)))throw Error('incomplete completed journal')
    // A balance read has no resource mutation; an interrupted read can be retried.

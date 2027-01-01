@@ -11,7 +11,7 @@ export async function runDomainRoutine(o) {
  const {uid,owner,userId,loginUserId,ck,device,source,biliCredential,domain,eventKey,actionToken,checkOnly=false,freshCycle=false,beforeDispatch,canContinue,sessionTransport}=o
  if(!actionToken||!isGameOperationOwner('gs:'+owner+':'+uid,actionToken)||typeof sessionTransport!=='function')return fail('原神秘境步骤仅在原神一条龙内执行。',checkOnly)
  const order=Number(domain?.order??domain?.index),dungeonId=Number(domain?.dungeonId??domain?.dungeon_id)
- if(!Number.isInteger(order)||order<1||order>10||!Number.isInteger(dungeonId)||dungeonId<=0)return fail('未找到指定的白名单秘境。')
+ if(!Number.isInteger(order)||order<1||order>26||!Number.isInteger(dungeonId)||dungeonId<=0)return fail('未找到指定的白名单秘境。')
  const channel=resolveGenshinClientChannel(source,ck,biliCredential)
  if(channel===null)return fail('游戏渠道与登录凭据不匹配，请重新绑定账号后重试。')
  const biliPc=channel==='bilibili_pc'

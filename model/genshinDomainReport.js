@@ -1,4 +1,4 @@
-import {domainInventory, artifactIconPath} from './genshinDomain.js'
+import {domainInventory, artifactIconPath, materialIconPath, materialDomains} from './genshinDomain.js'
 
 const setTones = {15046:'violet', 15045:'teal'}
 
@@ -53,7 +53,42 @@ function reportArtifact(artifact) {
   }
 }
 
+// 材料秘境（天赋 / 武器突破）：只统计道具栏里出现的材料数量，没有五星圣遗物。
+const materialNames = new Map(materialDomains.flatMap(domain => domain.materials.map(item => [String(item.id), item.name])))
+export function buildMaterialDropReport(record = {}) {
+  const items = Array.isArray(record.materials) ? record.materials : []
+  const total = items.reduce((sum, item) => sum + (Number(item.count) || 0), 0)
+  const date = String(record.generated_at || '').slice(0, 10)
+  const domain = record.domain || {name:'未知秘境',dungeon_id:0}
+  const kind = domain.kind === 'talent' ? '角色天赋材料' : domain.kind === 'weapon' ? '武器突破材料' : '材料秘境'
+  return {
+    uid:record.uid || '-',
+    domain,title:domain.name || '原神秘境副本',
+    runs:Number(record.runs) || 0,
+    clears:Number(record.clears) || 0,
+    claims:Number(record.claims) || 0,
+    condensed:Number(record.condensed_resin_used) || 0,
+    original:Number(record.original_resin_used) || 0,
+    originalPoints:Number(record.original_resin_spent ?? (Number(record.original_resin_used) || 0) * 20) || 0,
+    fragile:Number(record.fragile_resin_used) || 0,
+    total,
+    date,
+    kind,
+    isMaterial:true,
+    summary:items.map(item => ({
+      id:Number(item.id) || 0,
+      name:materialNames.get(String(item.id)) || item.name || '材料',
+      count:Number(item.count) || 0,
+      percentage:total ? Math.round((Number(item.count) || 0) * 100 / total) : 0,
+      icon:materialIconPath(item.id),
+      tone:'blue',
+    })),
+    closing:(Number(record.claims) || 0)+' 次领取均成功'+(date?' · '+date:''),
+  }
+}
+
 export function buildDomainDropReport(record = {}) {
+  if (record?.domain?.kind) return buildMaterialDropReport(record)
   const all = Array.isArray(record.artifacts) ? record.artifacts : []
   const artifacts = all.filter(item => Number(item.rarity) === 5)
   const runCount = Math.max(0, Number(record.runs) || 0, ...artifacts.map(item => Number(item.run) || 0))
