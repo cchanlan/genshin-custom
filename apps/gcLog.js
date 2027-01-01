@@ -102,7 +102,7 @@ export class gcLog extends plugin {
 
     await this.renderImg("genshin", `html/gacha/gacha-log`, data)
 
-    if (this.e.isGroup) this.e.reply("已收到链接，请撤回", false, { at: true })
+    if (this.e.isGroup) this.reply("已收到链接，请撤回", false, { at: true })
   }
 
   /** #抽卡记录 */

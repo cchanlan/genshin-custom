@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import puppeteer from "../../../lib/puppeteer/puppeteer.js"
 import Deck from "../model/deck.js"
 

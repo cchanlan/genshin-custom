@@ -1,4 +1,4 @@
-import plugin from '../../../lib/plugins/plugin.js'
+import plugin from '../model/renderPlugin.js'
 import NoteUser from '../model/mys/NoteUser.js'
 import { checkBiliPcLoginReady, checkBiliPcApiReady, createBiliPcQr, createBiliPcQrImage, waitForBiliPcQr, loginBiliPcGame, enterBiliPcGame, loadBiliPcAccessKey, saveBiliPcAccessKey, clearBiliPcAccessKey, BiliPcQrError,
   isSupportedChatContext, qrSessionKey, parseBiliPcLoginCommand } from '../model/biliPcQrLogin.js'

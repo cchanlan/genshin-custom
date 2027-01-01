@@ -44,7 +44,7 @@ export class calculator extends plugin {
     if (!role) return false
 
     if ([10000005, 10000007, 20000000].includes(Number(role.roleId))) {
-      await this.e.reply("暂不支持旅行者养成计算")
+      await this.reply("暂不支持旅行者养成计算")
       return true
     }
 

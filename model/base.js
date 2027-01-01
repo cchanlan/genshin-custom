@@ -1,4 +1,5 @@
 import { resolveRenderPaths, resourceRoot, withRenderPaths } from "./renderPaths.js"
+import { appendQQBotButtons } from "./qqBotButtons.js"
 import _ from "lodash"
 import cfg from "../../../lib/config/config.js"
 import { Common, Version } from "#miao"
@@ -10,6 +11,12 @@ export default class base {
     this.userId = e?.user_id
     this.model = "genshin"
     this._path = process.cwd().replace(/\\/g, "/")
+  }
+
+  /** 统一回复出口：QQBot 消息附按钮键盘，其它平台与原行为一致 */
+  reply(msg = "", quote = false, data = {}) {
+    if (!this.e?.reply || !msg) return false
+    return this.e.reply(appendQQBotButtons(this.e, msg), quote, data)
   }
 
   get prefix() {

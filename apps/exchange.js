@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import common from "../../../lib/common/common.js"
 import fetch from "node-fetch"
 import MysInfo from "../model/mys/mysInfo.js"
@@ -170,7 +170,7 @@ export class exchange extends plugin {
     const cdkCode = this.e.msg.replace(/#(原神|星铁|绝区零)?(兑换码使用|cdk-u)/, "").trim()
     const res = await MysInfo.get(this.e, "useCdk", { cdk: cdkCode })
     if (res.retcode == 0) {
-      this.e.reply(`${res.data.msg}`)
+      this.reply(`${res.data.msg}`)
     }
   }
 

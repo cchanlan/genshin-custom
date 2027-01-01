@@ -17,7 +17,7 @@ export default class Deck extends base {
         if (i.id == id) Data = i
       }
       if (!Data) {
-        this.e.reply(`无牌组${id}，请查看#七圣卡组列表`)
+        this.reply(`无牌组${id}，请查看#七圣卡组列表`)
         return false
       }
     } else {

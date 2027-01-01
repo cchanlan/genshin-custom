@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import gsCfg from "../model/gsCfg.js"
 import common from "../../../lib/common/common.js"
 import fs from "node:fs"
@@ -70,7 +70,7 @@ export class material extends plugin {
     if (!role) return false
 
     if (["10000005", "10000007", "20000000", "8003", "8001"].includes(String(role.roleId))) {
-      await this.e.reply("暂无主角素材")
+      await this.reply("暂无主角素材")
       return
     }
 
@@ -78,27 +78,27 @@ export class material extends plugin {
     this.imgPath = `${this[pathSuffix + "Path"]}/${role.name}.jpg`
 
     if (fs.existsSync(this.imgPath) && !isUpdate) {
-      await this.e.reply(segment.image(`file://${this.imgPath}`))
+      await this.reply(segment.image(`file://${this.imgPath}`))
       return
     }
 
     if (await this[`getImg${pathSuffix ? "Sr" : ""}`](role.name)) {
-      return await this.e.reply(segment.image(`file://${this.imgPath}`))
+      return await this.reply(segment.image(`file://${this.imgPath}`))
     }
 
     this.imgPath = `${this[pathSuffix + "PathOther"]}/${role.name}.jpg`
 
     if (fs.existsSync(this.imgPath) && !isUpdate) {
-      await this.e.reply(segment.image(`file://${this.imgPath}`))
+      await this.reply(segment.image(`file://${this.imgPath}`))
       return
     }
 
     if (await this[`getImg${pathSuffix ? "OtherSr" : "Other"}`](role.name)) {
-      return await this.e.reply(segment.image(`file://${this.imgPath}`))
+      return await this.reply(segment.image(`file://${this.imgPath}`))
     }
 
     if (await this[`getImg${pathSuffix ? "Other2Sr" : "Other2"}`](role.name)) {
-      return await this.e.reply(segment.image(`file://${this.imgPath}`))
+      return await this.reply(segment.image(`file://${this.imgPath}`))
     }
   }
 
@@ -109,7 +109,7 @@ export class material extends plugin {
     let ret = await this.getData(this.collection_id[0])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }
@@ -146,7 +146,7 @@ export class material extends plugin {
     let ret = await this.getData(this.collection_id[1])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }
@@ -180,7 +180,7 @@ export class material extends plugin {
     let ret = await this.getData(this.collection_id[2])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }
@@ -214,7 +214,7 @@ export class material extends plugin {
     let ret = await this.getData(this.srCollection_id[0])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }
@@ -248,7 +248,7 @@ export class material extends plugin {
     let ret = await this.getData(this.srCollection_id[1])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }
@@ -279,7 +279,7 @@ export class material extends plugin {
     let ret = await this.getData(this.srCollection_id[2])
 
     if (!ret || ret.retcode !== 0) {
-      await this.e.reply("暂无素材数据，请稍后再试")
+      await this.reply("暂无素材数据，请稍后再试")
       logger.error(`米游社接口报错：${ret.message || "未知错误"}}`)
       return false
     }

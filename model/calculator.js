@@ -20,7 +20,7 @@ export default class Calculator extends base {
     /** 判断是否绑定了ck */
     let ck = await MysInfo.checkUidBing(uid, this.e)
     if (!ck) {
-      await this.e.reply(MysInfo.tips)
+      await this.reply(MysInfo.tips)
       return false
     }
 
@@ -88,7 +88,7 @@ export default class Calculator extends base {
 
     if (setSkill.length != length) {
       let reMsg = this.checkMsg.replace(/刻晴|克拉拉/g, this.role.alias)
-      await this.e.reply(reMsg)
+      await this.reply(reMsg)
       return false
     }
 
@@ -135,7 +135,7 @@ export default class Calculator extends base {
       }
 
       if (!skillList) {
-        this.e.reply("暂无角色数据,请稍后再试\n星铁角色养成请使用*开头")
+        this.reply("暂无角色数据,请稍后再试\n星铁角色养成请使用*开头")
         return false
       }
 

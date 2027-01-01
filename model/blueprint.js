@@ -17,7 +17,7 @@ export default class blueprint extends base {
     /** 判断是否绑定了ck */
     let ck = await MysInfo.checkUidBing(uid, this.e)
     if (!ck) {
-      await this.e.reply(MysInfo.tips)
+      await this.reply(MysInfo.tips)
       return false
     }
 

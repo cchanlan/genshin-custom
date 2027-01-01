@@ -157,6 +157,8 @@ export function galleryData(gallery = 'artifact', date = new Date()) {
     const openMaterials = materials.filter(item => item.open)
     return {
       ...domain,
+      // 2027-01-01：QQ 群图片审核会卡「深潮的余响」这张图（发送超时），图鉴卡片改显示「*潮的余响」；指令匹配仍用原名
+      name: domain.name === '深潮的余响' ? '*潮的余响' : domain.name,
       number:String(domain.index).padStart(2,'0'),
       kindLabel:kind === 'talent' ? '角色天赋' : '武器突破',
       open: openMaterials.length > 0,

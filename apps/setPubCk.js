@@ -1,3 +1,4 @@
+import plugin from "../model/renderPlugin.js"
 import GsCfg from "../model/gsCfg.js"
 import fs from "node:fs"
 import lodash from "lodash"
@@ -44,7 +45,7 @@ export class setPubCk extends plugin {
     if (
       !(/(ltoken|ltoken_v2)/.test(this.e.msg) && /(ltuid|ltmid_v2|account_mid_v2)/.test(this.e.msg))
     ) {
-      this.e.reply("cookie错误，请发送正确的cookie")
+      this.reply("cookie错误，请发送正确的cookie")
       return true
     }
 
@@ -81,7 +82,7 @@ export class setPubCk extends plugin {
     /** 检查ck是否失效 */
     if (!(await this.checkCk())) {
       logger.mark(`配置公共cookie错误：${this.checkMsg || "cookie错误"}`)
-      await this.e.reply(`配置公共cookie错误：${this.checkMsg || "cookie错误"}`)
+      await this.reply(`配置公共cookie错误：${this.checkMsg || "cookie错误"}`)
       return
     }
 
@@ -100,7 +101,7 @@ export class setPubCk extends plugin {
         this.ck = `${this.ck}ltuid=${this.ltuid};`
       } else {
         logger.mark(`配置公共cookie错误：${userFullInfo.message || "cookie错误"}`)
-        await this.e.reply(`配置公共cookie错误：${userFullInfo.message || "cookie错误"}`)
+        await this.reply(`配置公共cookie错误：${userFullInfo.message || "cookie错误"}`)
         return
       }
     }
@@ -110,7 +111,7 @@ export class setPubCk extends plugin {
     /** 判断是否重复 */
     for (let ck of ckArr) {
       if (ck.includes(this.ltuid)) {
-        await this.e.reply("配置公共cookie错误：该ck已配置")
+        await this.reply("配置公共cookie错误：该ck已配置")
         return
       }
     }
@@ -119,7 +120,7 @@ export class setPubCk extends plugin {
     this.save(ckArr)
     GsCfg.change_myspubCk()
 
-    await this.e.reply(`配置公共ck成功：第${ckArr.length}个`)
+    await this.reply(`配置公共ck成功：第${ckArr.length}个`)
   }
 
   /** 检查ck是否可用 */

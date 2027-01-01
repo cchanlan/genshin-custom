@@ -49,7 +49,7 @@ export default class User extends base {
       this.e.ck = this.ck
     }
     if (!this.e.ck) {
-      await this.e.reply(`请【私聊】发送米游社Cookie，获取教程：\n${set.cookieDoc}`)
+      await this.reply(`请【私聊】发送米游社Cookie，获取教程：\n${set.cookieDoc}`)
       return
     }
 
@@ -64,7 +64,7 @@ export default class User extends base {
     // ctrlcvs v2 QR returns a duplicated field label; normalize just that label, not the ticket.
     if (param.cookie_token_v2 && typeof param.ltoken_v2 === "string") param.ltoken_v2 = param.ltoken_v2.replace(/^ltoken=/, "")
     if (!param.cookie_token && !param.cookie_token_v2) {
-      await this.e.reply("发送Cookie不完整\n请退出米游社【重新登录】，刷新完整Cookie")
+      await this.reply("发送Cookie不完整\n请退出米游社【重新登录】，刷新完整Cookie")
       return
     }
 
@@ -74,7 +74,7 @@ export default class User extends base {
       true,
     )
     if (!mys) {
-      await this.e.reply("发送Cookie不完整或数据错误")
+      await this.reply("发送Cookie不完整或数据错误")
       return
     }
     let data = {}
@@ -104,7 +104,7 @@ export default class User extends base {
       logger.mark(`绑定Cookie错误1：${this.checkMsg || "Cookie错误"}`)
       // 清除mys数据
       mys._delCache()
-      return await this.e.reply(`绑定Cookie失败：${this.checkMsg || "Cookie错误"}`)
+      return await this.reply(`绑定Cookie失败：${this.checkMsg || "Cookie错误"}`)
     }
 
     // 判断data.ltuid是否是数字
@@ -117,7 +117,7 @@ export default class User extends base {
         this.ck = `${this.ck}ltuid=${this.ltuid};`
       } else {
         logger.mark(`绑定Cookie错误2：${userFullInfo.message || "Cookie错误"}`)
-        return await this.e.reply(`绑定Cookie失败：${userFullInfo.message || "Cookie错误"}`)
+        return await this.reply(`绑定Cookie失败：${userFullInfo.message || "Cookie错误"}`)
       }
     }
 
@@ -137,10 +137,10 @@ export default class User extends base {
       if (mys.hasGame("sr")) commands.push("星铁：*uid、*星琼、*面板")
       if (mys.hasGame("zzz")) commands.push("绝区零：#绝区零uid")
       const summary = [...uidMsg, ...commands].filter(Boolean).join("\n")
-      await this.e.reply(summary.length <= 600 ? summary : [uidMsg[0], ...commands].join("\n"))
+      await this.reply(summary.length <= 600 ? summary : [uidMsg[0], ...commands].join("\n"))
       return
     }
-    await this.e.reply(uidMsg.join("\n"))
+    await this.reply(uidMsg.join("\n"))
     let msg = []
     let button = []
     if (mys.hasGame("gs")) {
@@ -208,7 +208,7 @@ export default class User extends base {
       [[msg.join("\n"), segment.button(...button)]],
       "绑定成功：使用命令说明",
     )
-    await this.e.reply(msg)
+    await this.reply(msg)
   }
 
   /** 删除绑定ck */
@@ -252,7 +252,7 @@ export default class User extends base {
     let game = this.e
     let uidList = user.getUidList(game)
     if (!Number.isInteger(Number(index)) || Number(index) < 1 || Number(index) > uidList.length) {
-      return await this.e.reply([
+      return await this.reply([
         "uid序号输入错误",
         segment.button([{ text: "删除uid", input: "#删除uid" }]),
       ])
@@ -260,7 +260,7 @@ export default class User extends base {
     index = Number(index) - 1
     let uidObj = uidList[index]
     if (uidObj.type === "ck") {
-      return await this.e.reply([
+      return await this.reply([
         "CK对应UID无法直接删除，请通过【#删除ck】命令来删除",
         segment.button([{ text: "删除ck", callback: "#删除ck" }]),
       ])
@@ -292,7 +292,7 @@ export default class User extends base {
       })
     })
     msg.unshift("通过【#uid+序号】来切换uid，【#删除uid+序号】删除uid")
-    await this.e.reply(msg.join("\n"))
+    await this.reply(msg.join("\n"))
   }
 
   /** #uid */
@@ -336,15 +336,15 @@ export default class User extends base {
     if (isQQBot(this.e)) {
       let image
       try { image = await render() } catch { logger.warn("[原神] UID 列表渲染失败，改用文字") }
-      const sent = await sendReportImage(this.e, image, msg => this.e.reply(msg))
+      const sent = await sendReportImage(this.e, image, msg => this.reply(msg))
       if (sent !== false) return true
       const lines = uids.map(ds => {
         const ids = lodash.map(ds.uidList, item => `${item.uid}${item.bindingKey && item.bindingKey === ds.bindingKey ? "（当前）" : ""}`)
         return `${ds.name}：${ids.join("、") || "未绑定"}`
       })
-      return this.e.reply(lines.join("\n"))
+      return this.reply(lines.join("\n"))
     }
-    return this.e.reply([
+    return this.reply([
       await render(),
       segment.button(
         [
@@ -379,7 +379,7 @@ export default class User extends base {
     let game = this.e.game || "gs"
     let uidList = user.getUidList(game)
     if (!Number.isInteger(Number(index)) || Number(index) < 1 || Number(index) > uidList.length) {
-      return await this.e.reply([
+      return await this.reply([
         "uid序号输入错误",
         segment.button([{ text: "切换uid", input: "#uid" }]),
       ])
@@ -594,19 +594,19 @@ export default class User extends base {
   async myCk() {
     let user = await this.user()
     if (!user.hasCk) {
-      this.e.reply(["当前尚未绑定Cookie", segment.button([{ text: "帮助", input: "#原神账号" }])])
+      this.reply(["当前尚未绑定Cookie", segment.button([{ text: "帮助", input: "#原神账号" }])])
     }
     let mys = user.getMysUser(this.e)
     if (mys) {
-      await this.e.reply(`当前绑定Cookie\nuid：${mys.getUid(this.e)}`)
-      await this.e.reply(mys.ck)
+      await this.reply(`当前绑定Cookie\nuid：${mys.getUid(this.e)}`)
+      await this.reply(mys.ck)
     }
   }
 
   async checkCkStatus() {
     let user = await this.user()
     if (!user.hasCk) {
-      await this.e.reply(`\n未绑定CK，当前绑定uid：${user.uid || "无"}`, false, { at: true })
+      await this.reply(`\n未绑定CK，当前绑定uid：${user.uid || "无"}`, false, { at: true })
       return true
     }
     let uid = user.uid * 1
@@ -632,7 +632,7 @@ export default class User extends base {
       cks.push(`当前生效uid：${uid}\n通过【#uid】命令可查看并切换UID`)
     }
 
-    await this.e.reply(
+    await this.reply(
       [
         cks.join("\n----\n"),
         segment.button([
@@ -672,14 +672,14 @@ export default class User extends base {
       if (/主/.test(msg)) {
         let mainId = await redis.get(`Yz:NoteUser:mainId:${id}`)
         if (!mainId) {
-          e.reply("当前用户没有主用户，在主用户中通过【#绑定用户】可进行绑定...")
+          this.reply("当前用户没有主用户，在主用户中通过【#绑定用户】可进行绑定...")
           return true
         }
         let subIds = await Data.getCacheJSON(`Yz:NoteUser:subIds:${mainId}`)
         delete subIds[id]
         await redis.del(`Yz:NoteUser:mainId:${id}`)
         await Data.setCacheJSON(`Yz:NoteUser:subIds:${mainId}`, subIds)
-        e.reply("已经解除与主用户的绑定...")
+        this.reply("已经解除与主用户的绑定...")
       } else if (/子/.test(msg)) {
         let subIds = await Data.getCacheJSON(`Yz:NoteUser:subIds:${id}`)
         let count = 0
@@ -688,10 +688,10 @@ export default class User extends base {
           count++
         }
         if (count > 0) {
-          e.reply(`已删除${count}个子用户...`)
+          this.reply(`已删除${count}个子用户...`)
           await redis.del(`Yz:NoteUser:subIds:${id}`)
         } else {
-          e.reply("当前用户没有子用户，通过【#绑定用户】可绑定子用户...")
+          this.reply("当前用户没有子用户，通过【#绑定用户】可绑定子用户...")
         }
       }
       return true
@@ -705,15 +705,15 @@ export default class User extends base {
         // 子用户绑定
         if (currId === mainId) {
           if (originalUserId && originalUserId !== mainId && mainUserId === mainId) {
-            e.reply("当前账户已完成绑定...")
+            this.reply("当前账户已完成绑定...")
           } else {
-            e.reply("请切换到需要绑定的子用户并发送绑定命令...")
+            this.reply("请切换到需要绑定的子用户并发送绑定命令...")
           }
           return true
         }
         let verify = Math.floor(100000000 + Math.random() * 100000000).toString()
         await redis.set(`Yz:NoteUser:verify:${mainId}`, verify + "||" + currId, { EX: 300 })
-        e.reply(
+        this.reply(
           [
             `此账号将作为子用户，绑定至主用户:${mainId}`,
             "成功绑定后，此用户输入的命令，将视作主用户命令，使用主用户的CK与UID等信息",
@@ -726,13 +726,13 @@ export default class User extends base {
       } else {
         // 接受绑定
         if (currId !== mainId) {
-          e.reply("请切换到主用户并发送接受绑定的命令...")
+          this.reply("请切换到主用户并发送接受绑定的命令...")
           return true
         }
         let verify = (await redis.get(`Yz:NoteUser:verify:${mainId}`)) || ""
         verify = verify.split("||")
         if (!verify || verify[0] !== idRet[2] || !verify[1]) {
-          e.reply("校验失败，请发送【#绑定用户】重新开始绑定流程")
+          this.reply("校验失败，请发送【#绑定用户】重新开始绑定流程")
           await redis.del(`Yz:NoteUser:verify:${mainId}`)
           return true
         }
@@ -742,17 +742,17 @@ export default class User extends base {
         let subIds = await Data.getCacheJSON(`Yz:NoteUser:subIds:${mainId}`)
         subIds[subId] = "true"
         await Data.setCacheJSON(`Yz:NoteUser:subIds:${mainId}`, subIds)
-        e.reply(
+        this.reply(
           "绑定成功，绑定的子用户可使用主用户的UID/CK等信息\n请勿接受不是自己用户的绑定，如需解绑可通过【#解绑子用户】进行解绑",
         )
         return true
       }
     } else {
       if (mainUserId && originalUserId && originalUserId !== mainUserId) {
-        e.reply("当前账户已有绑定的主账户，请使用主账户发起绑定...")
+        this.reply("当前账户已有绑定的主账户，请使用主账户发起绑定...")
         return true
       }
-      e.reply(
+      this.reply(
         [
           "将此账号作为【主用户】，绑定其他子用户。",
           "",

@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import plugin from '../../../lib/plugins/plugin.js'
+import plugin from '../model/renderPlugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import { fileURLToPath } from 'node:url'
 import NoteUser from '../model/mys/NoteUser.js'

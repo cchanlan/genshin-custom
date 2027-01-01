@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import fs from "node:fs"
 import gsCfg from "../model/gsCfg.js"
 import User from "../model/user.js"
@@ -189,7 +189,7 @@ export class user extends plugin {
   async delUid() {
     let index = this.e.msg.match(/[0-9]{1,2}$/g)
     if (!index) {
-      this.e.reply(`删除uid请带上序号\n例如：#删除uid1\n发送【#uid】可查看绑定的uid以及对应的序号`)
+      this.reply(`删除uid请带上序号\n例如：#删除uid1\n发送【#uid】可查看绑定的uid以及对应的序号`)
       return true
     }
     let uidIdx = index && index[0]

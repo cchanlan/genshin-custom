@@ -25,7 +25,7 @@ export default class Abyss extends base {
     if (!res || res[0].retcode !== 0 || res[1].retcode !== 0) return false
 
     if (res[1].data.has_detail_data === "false") {
-      await this.e.reply(`uid${this.e.uid}，幻想真境剧诗数据还没更新，请稍后再试`)
+      await this.reply(`uid${this.e.uid}，幻想真境剧诗数据还没更新，请稍后再试`)
       return false
     }
 
@@ -71,11 +71,11 @@ export default class Abyss extends base {
     let abyssData = res[1].data
 
     if (abyssData?.total_battle_times <= 0) {
-      await this.e.reply(`uid${this.e.uid}，暂无挑战数据。`)
+      await this.reply(`uid${this.e.uid}，暂无挑战数据。`)
       return false
     }
     if (!abyssData.damage_rank || abyssData.damage_rank.length <= 0) {
-      await this.e.reply(`uid${this.e.uid}，数据还没更新，请稍后再试`)
+      await this.reply(`uid${this.e.uid}，数据还没更新，请稍后再试`)
       return false
     }
 
@@ -175,19 +175,19 @@ export default class Abyss extends base {
     let floorIndex = this.getFloor()
 
     if (!floorIndex) {
-      await this.e.reply("深渊层数错误")
+      await this.reply("深渊层数错误")
       return false
     }
 
     if (lodash.isEmpty(resAbyss.floors)) {
-      await this.e.reply(`uid:${uid}，暂无第${floorIndex}层数据`)
+      await this.reply(`uid:${uid}，暂无第${floorIndex}层数据`)
       return false
     }
 
     let floors = lodash.keyBy(resAbyss.floors, "index")
 
     if (lodash.isEmpty(floors[floorIndex])) {
-      await this.e.reply(`uid:${uid}，暂无第${floorIndex}层数据`)
+      await this.reply(`uid:${uid}，暂无第${floorIndex}层数据`)
       return false
     }
 

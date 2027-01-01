@@ -21,7 +21,7 @@ async function fixture(games=[]) {
   await user.initDB(true)
   const replies=[]
   const e={user_id:qq,ck:`ltoken=token;ltuid=${sid};cookie_token=new-token;`,async reply(msg){replies.push(msg)}}
-  const context=vm.createContext({isQQBot,sendReportImage,base:class{constructor(e){this.e=e;this.userId=e.user_id}},gsCfg:{getConfig(){return{}}},lodash,fs,common:{makeForwardMsg:async()=>({type:'node'})},MysInfo:{},NoteUser:{create:async()=>user},MysUser,promisify(){},YAML:{},Data:{},Player:{},UserDB:{},UserGameDB:{},sequelize:sql,segment:{button(){}},logger:{mark(){}}})
+  const context=vm.createContext({isQQBot,sendReportImage,base:class{constructor(e){this.e=e;this.userId=e.user_id}reply(...args){return this.e.reply(...args)}},gsCfg:{getConfig(){return{}}},lodash,fs,common:{makeForwardMsg:async()=>({type:'node'})},MysInfo:{},NoteUser:{create:async()=>user},MysUser,promisify(){},YAML:{},Data:{},Player:{},UserDB:{},UserGameDB:{},sequelize:sql,segment:{button(){}},logger:{mark(){}}})
   vm.runInContext(source+'\nglobalThis.Result=User',context)
   return{sql,Users,Mys,user,MysUser,e,replies,sid,qq,uid,Model:context.Result}
 }
@@ -78,7 +78,7 @@ test('QQBot UID uses the original reply and falls back to text only on recoverab
   Object.assign(h.e,{bot:{adapter:{id:'QQBot'},sdk:{sendGroupMessage(){}}},isGroup:true,runtime:{render:async()=>({type:'image',file})}})
   for(const code of [40034128,1]){
    sent.length=0;h.e.reply=async m=>{sent.push(m);return {message_id:[],error:[{code}]}}
-   await new h.Model(h.e).showUid();assert.equal(sent[0].type,'raw');assert.equal(sent[0].data[0].file,file)
+   await new h.Model(h.e).showUid();assert.equal(sent[0].type,'image');assert.equal(sent[0].file,file)
    assert.equal(sent.length,code===1?2:1);if(code===1)assert.match(sent[1],/19999999（当前）/)
   }
  }finally{await h.sql.close()}

@@ -130,11 +130,11 @@ export default class ExportLog extends base {
 
     logger.mark(`${this.e.logFnc} 导出成功${this.uid}.json`)
 
-    this.e.reply(`导出成功：${this.uid}.json，共${list.length}条 \n请接收文件`)
+    this.reply(`导出成功：${this.uid}.json，共${list.length}条 \n请接收文件`)
 
     if (this.e.group?.sendFile) await this.e.group.sendFile(saveFile)
     else if (this.e.friend?.sendFile) await this.e.friend.sendFile(saveFile)
-    else this.e.reply("导出失败：暂不支持发送文件")
+    else this.reply("导出失败：暂不支持发送文件")
 
     /** 删除文件 */
     fs.unlink(saveFile, () => {})
@@ -308,7 +308,7 @@ export default class ExportLog extends base {
     const incomplete = list.filter(record => record && (!record.name || !record.item_type || !record.rank_type))
     if (!incomplete.length) return true
     if (incomplete.some(record => !record.item_id)) {
-      await this.e.reply("json文件内容错误：缺少物品名称、类型或星级，且没有 item_id 可补全")
+      await this.reply("json文件内容错误：缺少物品名称、类型或星级，且没有 item_id 可补全")
       return false
     }
     const mapping = game === "sr" ? {
@@ -332,7 +332,7 @@ export default class ExportLog extends base {
       for (const record of incomplete) {
         const match = items.get(String(record.item_id))
         if (!match) {
-          await this.e.reply(`物品 ${record.item_id} 的资料暂未收录，请使用包含名称、类型和星级的完整记录重新导入`)
+          await this.reply(`物品 ${record.item_id} 的资料暂未收录，请使用包含名称、类型和星级的完整记录重新导入`)
           return false
         }
         record.name ||= match.item.name || match.item.item_name
@@ -342,7 +342,7 @@ export default class ExportLog extends base {
       return true
     } catch (error) {
       logger.error("[抽卡导入] 获取物品资料失败", error)
-      await this.e.reply("获取物品资料失败，请稍后重试，或导入包含名称、类型和星级的完整记录")
+      await this.reply("获取物品资料失败，请稍后重试，或导入包含名称、类型和星级的完整记录")
       return false
     }
   }
@@ -353,7 +353,7 @@ export default class ExportLog extends base {
     try {
       const source = await this.getImportSource()
       if (!source) {
-        await this.e.reply("文件链接获取失败，请重新发送Json文件或可下载的文件链接")
+        await this.reply("文件链接获取失败，请重新发送Json文件或可下载的文件链接")
         return false
       }
       const { fileUrl, importName, base64, localFile } = source
@@ -363,7 +363,7 @@ export default class ExportLog extends base {
       if (base64) fs.writeFileSync(textPath, Buffer.from(base64, "base64"))
       else if (localFile) fs.copyFileSync(localFile, textPath)
       else if (!(await common.downFile(fileUrl, textPath))) {
-        await this.e.reply("下载json文件错误")
+        await this.reply("下载json文件错误")
         return false
       }
 
@@ -371,12 +371,12 @@ export default class ExportLog extends base {
       try {
         json = JSON.parse(fs.readFileSync(textPath, "utf8").replace(/^\uFEFF/, ""))
       } catch (error) {
-        await this.e.reply(`${importName}，json格式错误`)
+        await this.reply(`${importName}，json格式错误`)
         return false
       }
       const accounts = this.getImportAccounts(json)
       if (!accounts) {
-        await this.e.reply("json文件内容错误：非统一祈愿记录标准")
+        await this.reply("json文件内容错误：非统一祈愿记录标准")
         return false
       }
 
@@ -386,11 +386,11 @@ export default class ExportLog extends base {
         if (!account.list.length) continue
         const uid = String(account.uid ?? "")
         if (!/^\d{1,20}$/.test(uid) || (typeof account.uid === "number" && !Number.isSafeInteger(account.uid))) {
-          await this.e.reply("json文件内容错误：缺少有效UID")
+          await this.reply("json文件内容错误：缺少有效UID")
           return false
         }
         if (account.list.some(record => record?.uid != null && String(record.uid) !== uid)) {
-          await this.e.reply("json文件内容错误：记录UID与所属账号不一致")
+          await this.reply("json文件内容错误：记录UID与所属账号不一致")
           return false
         }
         if (!(await this.completeImportItems(account.list, account.game))) return false
@@ -420,7 +420,7 @@ export default class ExportLog extends base {
         }
       }
       if (!plans.size) {
-        await this.e.reply(skipped ? "文件中没有支持的卡池记录，未修改已有记录" : "文件中没有可导入的记录，未修改已有记录")
+        await this.reply(skipped ? "文件中没有支持的卡池记录，未修改已有记录" : "文件中没有可导入的记录，未修改已有记录")
         return false
       }
 
@@ -444,11 +444,11 @@ export default class ExportLog extends base {
       }
       const msg = staged.map(plan => `${plan.game === "sr" ? "星铁" : "原神"} UID ${plan.gacha.uid} ${plan.name}记录：新增${Math.max(0, plan.count - plan.before)}条，共${plan.count}条`)
       if (skipped) msg.push(`另有${skipped}条暂不支持的卡池记录未导入`)
-      await this.e.reply(`${importName}，记录导入成功\n${msg.join("\n")}`)
+      await this.reply(`${importName}，记录导入成功\n${msg.join("\n")}`)
       return true
     } catch (error) {
       logger.error("[抽卡导入] 导入失败", error)
-      await this.e.reply("抽卡记录导入失败，请检查文件或稍后重试")
+      await this.reply("抽卡记录导入失败，请检查文件或稍后重试")
       return false
     } finally {
       if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true })
@@ -464,7 +464,7 @@ export default class ExportLog extends base {
 
   dealJson(list, game = this.game) {
     if (!Array.isArray(list) || !list.length) {
-      this.e.reply("文件中没有可导入的记录")
+      this.reply("文件中没有可导入的记录")
       return false
     }
     const data = {}
@@ -473,19 +473,19 @@ export default class ExportLog extends base {
       const record = list[index]
       const missing = required.filter(field => !record?.[field])
       if (missing.length) {
-        this.e.reply(`json文件内容错误：第${index + 1}条记录缺少必要字段 ${missing.join(", ")}`)
+        this.reply(`json文件内容错误：第${index + 1}条记录缺少必要字段 ${missing.join(", ")}`)
         return false
       }
       if (!/^\d+$/.test(String(record.gacha_type))) {
-        this.e.reply(`json文件内容错误：第${index + 1}条记录卡池类型无效`)
+        this.reply(`json文件内容错误：第${index + 1}条记录卡池类型无效`)
         return false
       }
       if (!/^\d+$/.test(String(record.id)) || (typeof record.id === "number" && !Number.isSafeInteger(record.id))) {
-        this.e.reply(`json文件内容错误：第${index + 1}条记录ID无效或已丢失精度，请将ID保存为字符串后重新导出`)
+        this.reply(`json文件内容错误：第${index + 1}条记录ID无效或已丢失精度，请将ID保存为字符串后重新导出`)
         return false
       }
       if (!["3", "4", "5"].includes(String(record.rank_type))) {
-        this.e.reply(`json文件内容错误：第${index + 1}条记录星级无效`)
+        this.reply(`json文件内容错误：第${index + 1}条记录星级无效`)
         return false
       }
       record.id = String(record.id)

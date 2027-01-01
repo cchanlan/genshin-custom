@@ -1,4 +1,4 @@
-import plugin from '../../../lib/plugins/plugin.js'
+import plugin from '../model/renderPlugin.js'
 import NoteUser from '../model/mys/NoteUser.js'
 import { craftRule, craftHelp, parseCraftCount, craftIdentity, craftResultText } from '../model/resinCraft.js'
 import { craftResin } from '../model/resinCraftClient.js'

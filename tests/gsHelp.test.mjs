@@ -80,7 +80,7 @@ test('interactive bind UID entry points retained outside registered rules',async
  }
 })
 test('UID deletion requires an index; no misleading current-UID default',async()=>{
- const {Handler}=classes.get('user');const h=new Handler(),replies=[];h.e={msg:'#删除uid',reply:value=>replies.push(value)};await h.delUid();assert.match(replies[0],/序号/)
+ const {Handler}=classes.get('user');const h=new Handler(),replies=[];h.e={msg:'#删除uid'};h.reply=value=>replies.push(value);await h.delUid();assert.match(replies[0],/序号/)
 })
 test('compatibility help covers the catalog and README lists module entry points',async()=>{
  const readme=await fs.readFile(new URL('README.md',root),'utf8'),legacy=JSON.parse((await fs.readFile(new URL('defSet/bot/help.yaml',root),'utf8')).replace(/^#.*\n/,''))

@@ -1,5 +1,5 @@
 /** 导入plugin */
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import gsCfg from "../model/gsCfg.js"
 import common from "../../../lib/common/common.js"
 import lodash from "lodash"
@@ -103,7 +103,7 @@ export class strategy extends plugin {
           msg += `${sub}攻略${group}、`
         }
         msg = msg.substring(0, msg.lastIndexOf("、"))
-        await this.e.reply(msg)
+        await this.reply(msg)
         return
       } else {
         role.name = role.alias
@@ -117,12 +117,12 @@ export class strategy extends plugin {
     button = segment.button(button)
 
     if (fs.existsSync(this.sfPath) && !isUpdate) {
-      await this.e.reply([segment.image(`file://${this.sfPath}`), button])
+      await this.reply([segment.image(`file://${this.sfPath}`), button])
       return
     }
 
     if (await this.getImg(role.name, group)) {
-      await this.e.reply([segment.image(`file://${this.sfPath}`), button])
+      await this.reply([segment.image(`file://${this.sfPath}`), button])
     }
   }
 
@@ -133,13 +133,13 @@ export class strategy extends plugin {
     let config = fs.readFileSync(set, "utf8")
     let num = Number(match[1])
     if (isNaN(num)) {
-      await this.e.reply("默认攻略设置方式为: \n#设置默认攻略[1234567] \n 请增加数字1-7其中一个")
+      await this.reply("默认攻略设置方式为: \n#设置默认攻略[1234567] \n 请增加数字1-7其中一个")
       return
     }
     config = config.replace(/defaultSource: [1-7]/g, "defaultSource: " + num)
     fs.writeFileSync(set, config, "utf8")
 
-    await this.e.reply("默认攻略已设置为: " + match[1])
+    await this.reply("默认攻略已设置为: " + match[1])
   }
 
   /** 下载攻略图 */
@@ -150,7 +150,7 @@ export class strategy extends plugin {
     try {
       msyRes = await Promise.all(msyRes)
     } catch (error) {
-      this.e.reply("暂无攻略数据，请稍后再试")
+      this.reply("暂无攻略数据，请稍后再试")
       logger.error(`米游社接口报错：${error}}`)
       return false
     }
@@ -185,7 +185,7 @@ export class strategy extends plugin {
     }
 
     if (!url) {
-      this.e.reply([
+      this.reply([
         `暂无${name}攻略（${this.source[group - 1]}）\n请尝试其他的攻略来源查询\n#原神养成指南，查看说明`,
         segment.button([{ text: "原神养成指南", callback: "#原神养成指南" }]),
       ])

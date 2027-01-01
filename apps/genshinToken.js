@@ -1,4 +1,4 @@
-import plugin from '../../../lib/plugins/plugin.js'
+import plugin from '../model/renderPlugin.js'
 import { getOtherUserMention } from '../model/queryIdentity.js'
 import { sendPrivate } from '../model/privateMessage.js'
 import { adminRequest, publicRequest, parseIssueCommand, parseTokenCommand, formatTime } from '../model/apiTokenAdmin.js'

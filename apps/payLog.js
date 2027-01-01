@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import { PayData, renderImg } from "../model/payLogData.js"
 import NoteUser from "../model/mys/NoteUser.js"
 import url from "url"

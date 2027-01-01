@@ -82,7 +82,7 @@ export default class Ledger extends base {
     // 获取前三个月
     let monthArr = [11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].splice(NowMonth - 1, 3)
     if (!monthArr.includes(Number(month))) {
-      this.e.reply("札记仅支持查询最近三个月的数据")
+      this.reply("札记仅支持查询最近三个月的数据")
       return false
     }
     if (
@@ -275,8 +275,8 @@ export default class Ledger extends base {
     )
 
     if (manual) {
-      await this.e.reply(`开始任务：保存${this.e?.isSr ? "星琼" : "原石"}数据，完成前请勿重复执行`)
-      await this.e.reply(
+      await this.reply(`开始任务：保存${this.e?.isSr ? "星琼" : "原石"}数据，完成前请勿重复执行`)
+      await this.reply(
         `${this.e?.isSr ? "开拓月历" : "札记"}ck：${uids.length}个\n预计需要：${this.countTime(uids.length)}\n完成时间：${finishTime}`,
       )
     }
@@ -289,7 +289,7 @@ export default class Ledger extends base {
     }
 
     if (manual) {
-      this.e.reply(`${this.e?.isSr ? "星琼" : "原石"}任务完成`)
+      this.reply(`${this.e?.isSr ? "星琼" : "原石"}任务完成`)
     }
   }
 
@@ -345,7 +345,7 @@ export default class Ledger extends base {
     }
     // console.log(NoteData)
     if (!NoteData || lodash.isEmpty(NoteData)) {
-      this.e.reply(
+      this.reply(
         this.e?.isSr
           ? ["暂无星琼数据，请先发送 *星琼", segment.button([{ text: "星琼", input: "*星琼" }])]
           : ["暂无原石数据，请先发送 #原石", segment.button([{ text: "原石", input: "#原石" }])],
@@ -356,7 +356,7 @@ export default class Ledger extends base {
     }
     NoteData = NoteData[nowYear]
     if (!NoteData) {
-      this.e.reply(`uid：${uid} ${nowYear}年无${this.e?.isSr ? "星琼" : "原石"}统计数据！`, false, {
+      this.reply(`uid：${uid} ${nowYear}年无${this.e?.isSr ? "星琼" : "原石"}统计数据！`, false, {
         at: true,
       })
       return false

@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import common from "../../../lib/common/common.js"
 import fs from "node:fs"
 import gsCfg from "../model/gsCfg.js"
@@ -73,7 +73,7 @@ export class abbrSet extends plugin {
         return false
       }
       if (!this.e.member.is_admin) {
-        this.e.reply("暂无权限，只有管理员才能操作")
+        this.reply("暂无权限，只有管理员才能操作")
         return false
       }
     }
@@ -172,6 +172,6 @@ export class abbrSet extends plugin {
       `${role.name}别名，${list.length}个`,
     )
 
-    await this.e.reply(msg)
+    await this.reply(msg)
   }
 }

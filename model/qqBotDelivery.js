@@ -66,7 +66,12 @@ export function replyLimited(receipt) {
 // null: passive reply window exhausted; do not try another message on this event.
 export async function sendReportImage(event, image, send) {
   if (!image) return false
-  if (!isQQBot(event)) return (await send(image)) !== false
+  // 云崽 / JiuLi 的 e.reply 发送失败时返回 { error: [...] } 而不是 false，必须用 rejected 判定，否则失败会被当成成功、兜底文字发不出去
+  if (!isQQBot(event)) {
+    let receipt
+    try { receipt = await send(image) } catch (error) { receipt = { error } }
+    return !rejected(receipt)
+  }
   const message = qqImage(event, image)
   if (!message) return false
   let receipt

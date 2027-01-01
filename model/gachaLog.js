@@ -67,7 +67,7 @@ export default class GachaLog extends base {
 
     if (!(await this.checkUrl(param))) return
 
-    this.e.reply("链接发送成功，数据获取中……")
+    this.reply("链接发送成功，数据获取中……")
 
     // 是否全量更新抽卡记录
     this.fetchFullLog = await this.isFetchFullLog()
@@ -89,7 +89,7 @@ export default class GachaLog extends base {
     MakeMsg.push(
       `\n抽卡记录更新完成，您还可回复\n【${this?.e?.isSr ? "*" : "#"}全部记录】统计全部抽卡数据\n【${this?.e?.isSr ? "*光锥" : "#武器"}记录】统计${this?.e?.isSr ? "星铁光锥" : "武器"}池数据\n【${this?.e?.isSr ? "*" : "#"}角色统计】按卡池统计数据\n【${this?.e?.isSr ? "*" : "#"}导出记录】导出记录数据`,
     )
-    await this.e.reply(MakeMsg)
+    await this.reply(MakeMsg)
 
     if (this.fetchFullLog) {
       await this.setFetchFullLog(false)
@@ -120,7 +120,7 @@ export default class GachaLog extends base {
     }
 
     if (!params.authkey) {
-      this.e.reply("链接复制错误")
+      this.reply("链接复制错误")
       return false
     }
 
@@ -148,7 +148,7 @@ export default class GachaLog extends base {
       if (res?.data?.region) {
         param.region = res?.data?.region
       } else {
-        await this.e.reply("链接复制错误或已失效")
+        await this.reply("链接复制错误或已失效")
         return false
       }
     }
@@ -160,30 +160,30 @@ export default class GachaLog extends base {
     })
 
     if (res.retcode == -109) {
-      await this.e.reply("2.3版本后，反馈的链接已无法查询！请用安卓方式获取链接")
+      await this.reply("2.3版本后，反馈的链接已无法查询！请用安卓方式获取链接")
       return false
     }
 
     if (res.retcode == -101) {
-      await this.e.reply("该链接已失效，请重新进入游戏，重新复制链接")
+      await this.reply("该链接已失效，请重新进入游戏，重新复制链接")
       return false
     }
     if (res.retcode == 400) {
-      await this.e.reply("获取数据错误")
+      await this.reply("获取数据错误")
       return false
     }
     if (res.retcode == -100) {
       if (this.e.msg.length == 1000) {
-        await this.e.reply("输入法限制，链接复制不完整，请更换输入法复制完整链接")
+        await this.reply("输入法限制，链接复制不完整，请更换输入法复制完整链接")
         return false
       }
-      await this.e.reply(
+      await this.reply(
         "链接不完整，请长按全选复制全部内容（可能输入法复制限制），或者复制的不是历史记录页面链接",
       )
       return false
     }
     if (res.retcode != 0) {
-      await this.e.reply("链接复制错误")
+      await this.reply("链接复制错误")
       return false
     }
 
@@ -195,7 +195,7 @@ export default class GachaLog extends base {
 
       return true
     } else {
-      await this.e.reply("暂无数据，请等待记录后再查询")
+      await this.reply("暂无数据，请等待记录后再查询")
       return false
     }
   }
@@ -256,12 +256,12 @@ export default class GachaLog extends base {
     const redisKey = `Yz:settings:fetchFullLog:${this.userId}`
     if (flag) {
       await redis.set(redisKey, 1, { EX: 600 })
-      return this.e.reply(
+      return this.reply(
         "已开启全量更新抽卡记录，在10分钟内您的首次抽卡记录将全量更新，用于修复在官方记录有效期内可能发生的数据错误",
       )
     } else {
       await redis.del(redisKey)
-      return this.e.reply("已关闭全量更新抽卡记录")
+      return this.reply("已关闭全量更新抽卡记录")
     }
   }
 
@@ -291,14 +291,14 @@ export default class GachaLog extends base {
     let logJson = this.readJson()
     /** 第一次获取增加提示 */
     if (lodash.isEmpty(logJson.list) && this.type === 301) {
-      await this.e.reply(`开始获取${this.typeName}记录，首次获取数据较多，请耐心等待...`)
+      await this.reply(`开始获取${this.typeName}记录，首次获取数据较多，请耐心等待...`)
     } else if (this.fetchFullLog && this.type === 301) {
-      await this.e.reply(`开始获取${this.typeName}记录，全量更新获取数据较多，请耐心等待...`)
+      await this.reply(`开始获取${this.typeName}记录，全量更新获取数据较多，请耐心等待...`)
     }
 
     let logRes = await this.getAllLog(logJson.ids, authkey)
     if (logRes.hasErr) {
-      this.e.reply(`获取${this.typeName}记录失败`)
+      this.reply(`获取${this.typeName}记录失败`)
       return false
     }
 
@@ -463,7 +463,7 @@ export default class GachaLog extends base {
       logData.push(data)
     }
     if (logData.length === 0) {
-      this.e.reply(`暂无抽卡记录\n#原神记录，查看配置说明`, false, {
+      this.reply(`暂无抽卡记录\n#原神记录，查看配置说明`, false, {
         at: true,
       })
       return true
@@ -551,11 +551,11 @@ export default class GachaLog extends base {
       this.uid = user.getUid(this.e.isSr ? "sr" : "gs")
     }
     if (!this.uid) {
-      this.e.reply("尚未绑定当前游戏UID，请先绑定后再查询记录", false, { at: true })
+      this.reply("尚未绑定当前游戏UID，请先绑定后再查询记录", false, { at: true })
       return false
     }
     if (!fs.existsSync(this.path + String(this.uid))) {
-      this.e.reply(
+      this.reply(
         `当前UID（${this.uid}）暂无抽卡记录\n#原神记录，查看配置说明`,
         false, { at: true },
       )

@@ -63,7 +63,7 @@ export default class MysNews extends base {
           )
           .trim() || 1
       if (page > data.length) {
-        await this.e.reply("目前只查前20条最新的公告，请输入1-20之间的整数。")
+        await this.reply("目前只查前20条最新的公告，请输入1-20之间的整数。")
         return true
       }
 
@@ -222,7 +222,7 @@ export default class MysNews extends base {
     msg = msg.replace(/#|米游社|mys/g, "")
 
     if (!msg) {
-      await this.e.reply("请输入关键字，如#米游社七七")
+      await this.reply("请输入关键字，如#米游社七七")
       return false
     }
 
@@ -237,7 +237,7 @@ export default class MysNews extends base {
     if (!res) return
 
     if (res?.data?.posts.length <= 0) {
-      await this.e.reply("搜索不到您要的结果，换个关键词试试呗~")
+      await this.reply("搜索不到您要的结果，换个关键词试试呗~")
       return false
     }
 
@@ -273,12 +273,12 @@ export default class MysNews extends base {
     })
     let postList = res?.data?.list
     if (postList.length <= 0) {
-      await this.e.reply("暂无数据")
+      await this.reply("暂无数据")
       return false
     }
     let postId = postList[0].post.post.post_id
     if (!postId) {
-      await this.e.reply("暂无数据")
+      await this.reply("暂无数据")
       return false
     }
 

@@ -392,7 +392,7 @@ test('scheduled QQBot report uses only the subscription bot and preserves opaque
   const record={uid:identity.uid,day:'2026-12-04',status:'completed',updatedAt:start,steps:{}}
   globalThis.Bot={own:{uin:'own',adapter:{id:'QQBot'},sdk:{sendGroupMessage(){}},pickGroup:id=>({sendMsg:async msg=>{seen.push([id,msg]);return {message_id:['ok'],error:[]}}})}}
   assert.equal(await x.schedulerOptions.sendReport(sub,record),true)
-  assert.equal(seen.length,1);assert.equal(seen[0][0],sub.groupId);assert.equal(seen[0][1].type,'raw')
+  assert.equal(seen.length,1);assert.equal(seen[0][0],sub.groupId);assert.equal(seen[0][1].type,'image')
   globalThis.Bot.own.pickGroup=()=>({sendMsg:async()=>({message_id:[],error:[{code:1}]})})
   assert.equal(await x.schedulerOptions.sendReport(sub,record),false)
  }finally{globalThis.Bot=old}

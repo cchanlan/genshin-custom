@@ -161,7 +161,7 @@ export default class RoleDetail extends base {
     } else {
       msg = "\n请先在米游社展示该角色"
     }
-    await this.e.reply(msg, false, { at: true })
+    await this.reply(msg, false, { at: true })
   }
 
   getSkill(data = {}, avatar) {
@@ -222,7 +222,7 @@ export default class RoleDetail extends base {
       img[post.post.subject] = post.post.images
     }
     if (!img[name]) {
-      this.e.reply(`暂无${name}素材`)
+      this.reply(`暂无${name}素材`)
       return false
     }
 

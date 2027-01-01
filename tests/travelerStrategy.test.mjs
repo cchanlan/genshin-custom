@@ -11,4 +11,4 @@ for(const name of ['水主','火主','冰主'])test(name+' resolves to its own g
   assert.equal(calls.length,1);assert.equal(calls[0][0],name);assert.ok(h.sfPath.endsWith('/'+name+'.jpg'));assert.equal(replies[0][0].type,'image');assert.ok(replies[0][1].every(b=>b.callback.includes(name+'攻略')))
  }
 })
-test('unspecified traveler offers all seven element choices',async()=>{const h=new Handler(),replies=[];h.e={msg:'#旅行者攻略',reply:v=>replies.push(v)};await h.strategy();for(const name of ['风主','岩主','雷主','草主','水主','火主','冰主'])assert.ok(replies[0].includes(name+'攻略'))})
+test('unspecified traveler offers all seven element choices',async()=>{const h=new Handler(),replies=[];h.e={msg:'#旅行者攻略'};h.reply=v=>replies.push(v);await h.strategy();for(const name of ['风主','岩主','雷主','草主','水主','火主','冰主'])assert.ok(replies[0].includes(name+'攻略'))})

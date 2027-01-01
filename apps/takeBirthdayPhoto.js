@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import MysInfo from "../model/mys/mysInfo.js"
 import fetch from "node-fetch"
 
@@ -24,7 +24,7 @@ export class takeBirthdayPhoto extends plugin {
     if (!uid) return false
     let ck = await MysInfo.checkUidBing(uid, this.e)
     if (!ck) {
-      e.reply(
+      this.reply(
         [
           "请先绑定ck再使用本功能哦~",
           segment.button([{ text: "原神账号", callback: "#原神账号" }]),
@@ -39,35 +39,35 @@ export class takeBirthdayPhoto extends plugin {
 
     const e_hk4e_token = await this.getEHK4EToken(ck.ck, uid)
     if (!e_hk4e_token) {
-      e.reply(["获取e-hk4e_token失败，请刷新ck后再试~", this.button], true)
+      this.reply(["获取e-hk4e_token失败，请刷新ck后再试~", this.button], true)
       return true
     }
 
     const birthday_star_list = await this.getBirthdayStar(uid, e_hk4e_token, ck.ck)
     if (!birthday_star_list) {
-      e.reply(["获取生日角色失败，请稍后再试~", this.button], true)
+      this.reply(["获取生日角色失败，请稍后再试~", this.button], true)
       return true
     }
 
     if (birthday_star_list.length === 0) {
-      e.reply(["今天没有生日角色哦~", this.button], true)
+      this.reply(["今天没有生日角色哦~", this.button], true)
       return true
     }
 
     try {
       for (const role of birthday_star_list) {
-        await e.reply(`正在获取${role.name}的图片，请稍等~`, true)
-        await e.reply(segment.image(role.take_picture))
+        await this.reply(`正在获取${role.name}的图片，请稍等~`, true)
+        await this.reply(segment.image(role.take_picture))
         const message = await this.getBirthdayStarImg(uid, e_hk4e_token, ck.ck, role.role_id)
         if (message != "success") {
-          await e.reply([message, this.button])
+          await this.reply([message, this.button])
           return true
         } else {
-          await e.reply(`获取${role.name}的图片成功~`, true)
+          await this.reply(`获取${role.name}的图片成功~`, true)
         }
       }
     } catch (error) {
-      await e.reply([`获取角色留影叙佳期图片失败，可能是ck失效...`, this.button], true)
+      await this.reply([`获取角色留影叙佳期图片失败，可能是ck失效...`, this.button], true)
       logger.error(error)
     }
 

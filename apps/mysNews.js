@@ -1,4 +1,4 @@
-import plugin from "../../../lib/plugins/plugin.js"
+import plugin from "../model/renderPlugin.js"
 import MysNews from "../model/mysNews.js"
 import fs from "node:fs"
 import lodash from "lodash"

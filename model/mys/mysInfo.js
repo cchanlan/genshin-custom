@@ -5,9 +5,16 @@ import NoteUser from "./NoteUser.js"
 import MysUser from "./MysUser.js"
 import DailyCache from "./DailyCache.js"
 import { getOtherUserMention } from "../queryIdentity.js"
+import { appendQQBotButtons } from "../qqBotButtons.js"
 
 export default class MysInfo {
   static tips = "请先#绑定Cookie\n发送【#原神账号】查看绑定说明"
+
+  /** 统一回复出口：QQBot 消息附按钮键盘，其它平台与原行为一致 */
+  reply(msg = "", quote = false, data = {}) {
+    if (!this.e?.reply || !msg) return false
+    return this.e.reply(appendQQBotButtons(this.e, msg), quote, data)
+  }
 
   constructor(e) {
     if (e) {
@@ -79,7 +86,7 @@ export default class MysInfo {
     }
 
     if (!/^(1[0-9]|[6-9])[0-9]{8}/i.test(mysInfo.uid) && api === "useCdk") {
-      e.reply("兑换码使用只支持国际服uid")
+      e.reply(appendQQBotButtons(e, "兑换码使用只支持国际服uid"))
       return false
     }
 
@@ -118,7 +125,7 @@ export default class MysInfo {
       uid = atUser.getUid(game)
       if (uid) return String(uid)
       if (e.noTips !== true) {
-        e.reply(["尚未绑定uid", segment.button([{ text: "绑定UID", input: "#绑定uid" }])], false, {
+        e.reply(appendQQBotButtons(e, ["尚未绑定uid", segment.button([{ text: "绑定UID", input: "#绑定uid" }])]), false, {
           at,
         })
       }
@@ -142,7 +149,7 @@ export default class MysInfo {
     }
 
     if (e.noTips !== true) {
-      e.reply(["请先#绑定uid", segment.button([{ text: "绑定UID", input: "#绑定uid" }])], false, {
+      e.reply(appendQQBotButtons(e, ["请先#绑定uid", segment.button([{ text: "绑定UID", input: "#绑定uid" }])]), false, {
         at: at || true,
       })
     }
@@ -167,7 +174,7 @@ export default class MysInfo {
     if (!selfUser.hasCk) {
       if (e.noTips !== true) {
         e.reply(
-          ["尚未绑定Cookie", segment.button([{ text: "原神账号", callback: "#原神账号" }])],
+          appendQQBotButtons(e, ["尚未绑定Cookie", segment.button([{ text: "原神账号", callback: "#原神账号" }])]),
           false,
           { at: selfUser.qq },
         )
@@ -350,7 +357,7 @@ export default class MysInfo {
     if (this.e.noTips === true) return
 
     if (!this.uid) {
-      this.e.reply(
+      this.reply(
         ["请先#绑定uid", segment.button([{ text: "绑定UID", input: "#绑定uid" }])],
         false,
         { at: true },
@@ -358,7 +365,7 @@ export default class MysInfo {
     }
 
     if (!this.ckInfo.ck) {
-      this.e.reply([
+      this.reply([
         "暂无可用CK，请绑定更多用户或设置公共ck..",
         segment.button([{ text: "原神账号", callback: "#原神账号" }]),
       ])
@@ -396,7 +403,7 @@ export default class MysInfo {
   async checkCode(res, type, mysApi = {}, data = {}, isTask = false) {
     if (!res) {
       if (!isTask)
-        this.e.reply([`UID:${this.uid}，米游社接口请求失败，暂时无法查询`, this.mysButton])
+        this.reply([`UID:${this.uid}，米游社接口请求失败，暂时无法查询`, this.mysButton])
       return false
     }
 
@@ -419,16 +426,16 @@ export default class MysInfo {
           if (this.ckInfo.uid) {
             logger.mark(`[ck失效][uid:${this.uid}][qq:${this.userId}]`)
             if (!isTask)
-              this.e.reply([`UID:${this.ckInfo.uid}，米游社Cookie已失效`, this.mysButton])
+              this.reply([`UID:${this.ckInfo.uid}，米游社Cookie已失效`, this.mysButton])
           } else {
             logger.mark(`[公共ck失效][ltuid:${this.ckInfo.ltuid}]`)
             if (!isTask)
-              this.e.reply([`UID:${this.uid}，米游社查询失败，请稍后再试`, this.mysButton])
+              this.reply([`UID:${this.uid}，米游社查询失败，请稍后再试`, this.mysButton])
           }
           if (!isTask) await this.delCk()
         } else {
           if (!isTask)
-            this.e.reply([
+            this.reply([
               `UID:${this.uid}，米游社接口报错，暂时无法查询：${res.message}`,
               this.mysButton,
             ])
@@ -436,24 +443,24 @@ export default class MysInfo {
         break
       case 1008:
         if (!isTask)
-          this.e.reply([`UID:${this.uid}，请先去米游社绑定角色`, this.mysButton], false, {
+          this.reply([`UID:${this.uid}，请先去米游社绑定角色`, this.mysButton], false, {
             at: this.userId,
           })
         break
       case 10101:
         if (!isTask) {
           await this.disableToday()
-          this.e.reply([`UID:${this.uid}，查询已达今日上限`, this.mysButton])
+          this.reply([`UID:${this.uid}，查询已达今日上限`, this.mysButton])
         }
         break
       case 10102:
         if (res.message === "Data is not public for the user") {
           if (!isTask)
-            this.e.reply([`UID:${this.uid}，米游社数据未公开`, this.mysButton], false, {
+            this.reply([`UID:${this.uid}，米游社数据未公开`, this.mysButton], false, {
               at: this.userId,
             })
         } else {
-          if (!isTask) this.e.reply([`UID:${this.uid}，请先去米游社绑定角色`, this.mysButton])
+          if (!isTask) this.reply([`UID:${this.uid}，请先去米游社绑定角色`, this.mysButton])
         }
         break
       // 伙伴不存在~
@@ -462,7 +469,7 @@ export default class MysInfo {
         break
       case 5003:
       case 10041:
-        if (!isTask) this.e.reply([`UID:${this.uid}，米游社账号异常，暂时无法查询`, this.mysButton])
+        if (!isTask) this.reply([`UID:${this.uid}，米游社账号异常，暂时无法查询`, this.mysButton])
         break
       case 1034:
       case 10035:
@@ -486,15 +493,15 @@ export default class MysInfo {
         if (!res || res?.retcode == 1034) {
           logger.mark(`[米游社查询失败][uid:${this.uid}][qq:${this.userId}] 遇到验证码`)
           if (!isTask)
-            this.e.reply([`UID:${this.uid}，米游社查询遇到验证码，请稍后再试`, this.mysButton])
+            this.reply([`UID:${this.uid}，米游社查询遇到验证码，请稍后再试`, this.mysButton])
         }
         break
       case 10307:
-        if (!isTask) this.e.reply([`UID:${this.uid}，版本更新期间，数据维护中`, this.mysButton])
+        if (!isTask) this.reply([`UID:${this.uid}，版本更新期间，数据维护中`, this.mysButton])
         break
       default:
         if (!isTask)
-          this.e.reply([
+          this.reply([
             `UID:${this.uid}，米游社接口报错，暂时无法查询：${res.message || "error"}`,
             this.mysButton,
           ])

@@ -1,4 +1,5 @@
 import { isOtherUserMention, linkedScanId } from './queryIdentity.js'
+import { appendQQBotButtons } from './qqBotButtons.js'
 import fs from "node:fs/promises"
 import crypto from "node:crypto"
 import path from "node:path"
@@ -53,7 +54,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
     if (!apiUrl) return failure("当前机器人尚未配置余额API，请联系机器人管理员")
     const queuedResult = await runGameOperation({
       identity: `sr:${identity}`, kind: "starrail-balance", dedupeKey: "starrail-balance",
-      onQueued: position => e.reply("星铁余额查询已加入游戏操作队列，当前排第 " + position + " 位。")
+      onQueued: position => e.reply(appendQQBotButtons(e, "星铁余额查询已加入游戏操作队列，当前排第 " + position + " 位。"))
     }, async () => {
       if (!await canContinue()) return unavailable('排队期间账号绑定或登录状态已变更，本次未查询，请重新发送指令。')
       try { entry = await readGameCredentials({ userId, loginUserId, uid, owner, game: 'sr', ck: mys.ck }) } catch { entry = null }
@@ -61,7 +62,7 @@ export async function getLiveStarRailBalance(e, requestedUid, { forceRefresh = f
       const latest = !forceRefresh && await readCache(identity, uid)
       if (latest) return cacheResult(latest.value)
       if ((cooldown.get(identity) || 0) > Date.now()) return failure("上次余额查询未完成，请稍后再试")
-      const sent = await e.reply(warning + "\n" + (forceRefresh ? "正在更新当前余额，请稍候…" : "正在读取当前余额，请稍候…"))
+      const sent = await e.reply(appendQQBotButtons(e, warning + "\n" + (forceRefresh ? "正在更新当前余额，请稍候…" : "正在读取当前余额，请稍候…")))
       if (sent === false) throw new Error("提示未成功发送")
       let fp
       try {
