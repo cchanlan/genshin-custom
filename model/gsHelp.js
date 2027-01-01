@@ -3,7 +3,7 @@ import {helpGroups} from './gsHelpCatalog.js'
 const moduleMeta = {
  daily: {key:'日常',description:'余额、合成与一条龙（可选秘境）',icon:'树脂',tips:[1,2]},
  account: {key:'账号',description:'UID绑定、Cookie与主子账号',icon:'绑定账号',tips:[1,3]},
- roles: {key:'角色',description:'角色武器、地图探索与挑战',icon:'role',tips:[0]},
+ roles: {key:'角色',description:'角色武器、地图探索、挑战与圣牌交换',icon:'role',tips:[0]},
  growth: {key:'养成',commandKey:'养成指南',description:'材料计算、攻略、秘境与角色别名',icon:'weapon',tips:[0]},
  gacha: {key:'记录',description:'祈愿跃迁记录、统计与导入导出',icon:'纠缠之缘',tips:[3]},
  news: {key:'资讯',commandKey:'资讯指南',description:'公告推送、资源盘点与兑换码',icon:'米游社',tips:[4]},

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="{{_res_path}}html/gsHelp/index.css">
+  <link rel="stylesheet" href="{{_res_path}}html/holyCard/index.css">
+</head>
+<body>
+<main id="container" class="guide exchange-page">
+  <section class="hero">
+    <div class="orbit"></div>
+    <img class="character" src="{{_res_path}}img/ledger/furina.webp" alt="芙宁娜">
+    <header><span>GENSHIN IMPACT <i>✦</i> 月谕圣牌</span><span>本群交换匹配</span></header>
+    <div class="hero-copy">
+      <h1>圣牌交换</h1>
+      <div class="title-rule"><i></i><span>✧</span></div>
+      <p>找到互补的收藏，与群友交换心仪的圣牌</p>
+    </div>
+    <div class="character-caption">芙宁娜 <span>FURINA</span></div>
+  </section>
+
+  <section class="self-summary">
+    <div class="identity"><div><b>{{nickname}}</b><span>UID {{uid}}</span></div><span class="tag">已收集 {{collected}} / {{total}}</span></div>
+    {{if keyword}}<div class="search-note">本次寻找 <b>{{keyword}}</b></div>{{/if}}
+    <div class="self-cards">
+      <div class="self-card"><h3>我想要的牌</h3><p>{{missing}}</p></div>
+      <div class="self-card violet"><h3>我多出的牌</h3><p>{{extras}}</p></div>
+    </div>
+  </section>
+
+  <section class="results">
+    <div class="section-intro"><h2>{{if donationOnly}}可以商量赠送的群友{{else}}可交换的群友{{/if}}</h2><span>{{memberCount}} 位群友 · {{matchCount}} 个角色</span></div>
+    {{if donationOnly}}<div class="tips notice"><p>暂未找到双向互换；以下群友有你缺少的重复牌，是否赠送由对方决定。</p></div>{{/if}}
+    {{if emptyText}}<div class="empty"><span>✧</span><h3>{{emptyText}}</h3><p>只匹配本群已保存米游社 Cookie 的账号；无凭证账号自动忽略。</p></div>{{/if}}
+    {{each matches item}}
+    <article class="match">
+      <div class="person">
+        <span class="rank">{{item.rank}}</span>
+        <div class="person-name"><h3>{{item.member.name}}</h3><p>{{item.member.qqLabel}}<i></i>UID {{item.uid}}</p></div>
+        <span class="tag">{{if item.mutual}}双向互补{{else}}可求赠{{/if}}</span>
+      </div>
+      <div class="trade-lanes">
+        <div class="lane receive">
+          <div class="lane-label"><b>TA 给你</b><span>你缺少的牌</span></div>
+          <div class="cards">{{each item.receive card}}<div class="card"><div class="card-art">{{if card.icon}}<img src="{{card.icon}}" onerror="this.style.display='none'">{{/if}}<span class="fallback">✧</span></div><div class="card-caption"><b>{{card.name}}</b><span>多出 {{card.extra}} 张</span></div></div>{{/each}}</div>
+        </div>
+        <div class="lane give">
+          <div class="lane-label"><b>你给 TA</b><span>每种留一张</span></div>
+          <div class="cards">{{if item.give.length}}{{each item.give card}}<div class="card"><div class="card-art">{{if card.icon}}<img src="{{card.icon}}" onerror="this.style.display='none'">{{/if}}<span class="fallback">✧</span></div><div class="card-caption"><b>{{card.name}}</b><span>多出 {{card.extra}} 张</span></div></div>{{/each}}{{else}}<p class="no-give">暂无对方缺少的重复牌<br>是否赠送由对方决定</p>{{/if}}</div>
+        </div>
+      </div>
+      <div class="contact"><div class="contact-meta"><span>联系这位群友</span><span>数据 {{item.updatedAt}}</span></div><b>#原神圣牌交换 联系 {{item.rank}} {{queryId}}</b></div>
+    </article>
+    {{/each}}
+    <div class="pager"><span>第 {{page}} / {{pages}} 页</span>{{if pages > 1}}<span>翻页 <b>#原神圣牌交换 第{{nextPage}}页</b></span>{{else}}<span>联系前重新核对双方数量</span>{{/if}}</div>
+    <div class="data-status"><p>{{coverage}}</p><p>{{freshness}}</p></div>
+    <div class="tips notes"><p>每种牌默认留一张；以上是备选牌种，不代表可以同时成交。交换前请在游戏内确认数量和赠送限制。</p><p>退出匹配：#原神圣牌交换 退出<br>重新加入：#原神圣牌交换 参与</p></div>
+  </section>
+  <footer><span>✦ 愿此行，终抵群星。</span><span>Genshin</span></footer>
+</main>
+</body>
+</html>

@@ -416,6 +416,56 @@ export const helpGroups = [
         "tag": "面板查询"
       },
       {
+        "command": "#原神圣牌交换",
+        "description": "查询本群已绑定米游社 Cookie 的账号，寻找双方可互补的圣牌",
+        "aliases": "指定想要的牌：#原神圣牌交换 女皇；每种留一张，不登录游戏；没有双向匹配时列可求赠群友",
+        "rules": [
+          "holyCardExchange.exchange"
+        ],
+        "samples": [
+          "#原神圣牌交换",
+          "#原神圣牌交换 女皇"
+        ],
+        "tag": "本群匹配"
+      },
+      {
+        "command": "#原神圣牌交换 联系 1 查询码",
+        "description": "重新查询双方圣牌数量，再艾特本次结果第1位群友",
+        "aliases": "按查询图填写序号和6位查询码；结果保留10分钟；查询本身不会自动艾特",
+        "rules": [
+          "holyCardExchange.exchange"
+        ],
+        "samples": [
+          "#原神圣牌交换 联系 1 A1B2C3"
+        ],
+        "tag": ""
+      },
+      {
+        "command": "#原神圣牌交换 第2页",
+        "description": "查看自己在当前群的圣牌交换查询结果下一页",
+        "aliases": "页码按查询图提示填写；查询结果保留10分钟",
+        "rules": [
+          "holyCardExchange.exchange"
+        ],
+        "samples": [
+          "#原神圣牌交换 第2页"
+        ],
+        "tag": ""
+      },
+      {
+        "command": "#原神圣牌交换 参与 / 退出",
+        "description": "加入或退出当前群的圣牌交换匹配",
+        "aliases": "默认参与；退出不影响账号绑定；各群独立保存",
+        "rules": [
+          "holyCardExchange.exchange"
+        ],
+        "samples": [
+          "#原神圣牌交换 参与",
+          "#原神圣牌交换 退出"
+        ],
+        "tag": ""
+      },
+      {
         "command": "#星铁角色列表",
         "description": "查看星铁角色、等级、星魂、光锥与遗器",
         "aliases": "也可 #星铁角色；后面可加UID",

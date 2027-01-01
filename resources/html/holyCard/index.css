@@ -1,0 +1,79 @@
+/* Reuse the Genshin help theme and Furina artwork. Only this page's sizing/layout lives here. */
+.exchange-page{width:460px}
+.exchange-page .hero{height:155px}
+.exchange-page .hero:after{height:36px}
+.exchange-page header{padding:15px 18px;font-size:6px;letter-spacing:.7px}
+.exchange-page header i{margin:0 4px}
+.exchange-page .hero-copy{margin:10px 0 0 18px;width:270px}
+.exchange-page h1{font-size:27px;letter-spacing:3px;margin:10px 0 7px}
+.exchange-page .title-rule{gap:6px}
+.exchange-page .title-rule i{width:23px;height:1px}
+.exchange-page .title-rule span{font-size:10px}
+.exchange-page .hero-copy p{font-size:8px;margin-top:7px;line-height:1.8}
+.exchange-page .character{width:420px;height:168px;right:-70px;top:13px}
+.exchange-page .character-caption{right:18px;bottom:18px;font-size:8px;letter-spacing:2px}
+.exchange-page .character-caption span{font-size:5px;letter-spacing:1px;margin-left:4px}
+.exchange-page .orbit{width:120px;height:120px;right:30px;top:25px}
+.self-summary{padding:0 18px 15px}
+.identity{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:0 0 12px}
+.identity>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.identity b{font-size:11px;font-weight:normal;color:#526e98;overflow-wrap:anywhere}
+.identity>div>span{font:7px Arial,HY,sans-serif;letter-spacing:.2px;color:#96a6bc}
+.exchange-page .tag{font-size:6px;padding:3px 5px;flex-shrink:0}
+.search-note{font-size:8px;margin:-4px 0 10px;color:#8093ae}
+.search-note b{font-weight:normal;color:#526e98;margin-left:4px}
+.self-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.self-card{background:#f2f7fd;border-radius:7px;padding:10px 11px;min-width:0}
+.self-card.violet{background:#f7f3fb}
+.self-card h3{font-size:9px;font-weight:normal;color:#6384ac;margin:0 0 6px}
+.self-card p{font-size:8px;color:#8093ae;line-height:1.9;overflow-wrap:anywhere}
+.self-card.violet h3{color:#9986b1}
+.self-card.violet p{color:#a18bb6}
+.results{padding:0 18px}
+.exchange-page .section-intro{margin:0 0 11px;gap:8px}
+.exchange-page .section-intro h2{font-size:13px;letter-spacing:.5px}
+.exchange-page .section-intro>span{font-size:7px;color:#a4afc1;white-space:nowrap}
+.match{border:1px solid #e7edf6;border-radius:8px;margin-bottom:11px;overflow:hidden;background:#fff}
+.person{display:flex;align-items:center;gap:8px;padding:10px 11px;border-bottom:1px solid #edf2f8}
+.rank{flex-shrink:0;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:7px;background:#f2f7fd;font:12px Georgia,serif;color:#9bb0ce}
+.person-name{flex:1;min-width:0}
+.person-name h3{margin:0 0 4px;font-size:11px;font-weight:normal;color:#526e98;overflow-wrap:anywhere;line-height:1.5}
+.person-name p{font-size:6px;color:#a4afc1;line-height:1.7;overflow-wrap:anywhere}
+.person-name i{display:inline-block;height:6px;border-left:1px solid #dce4f0;margin:0 6px}
+.trade-lanes{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:11px 0}
+.lane{padding:0 11px;min-width:0}
+.receive{border-right:1px solid #edf2f8}
+.lane-label{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:9px}
+.lane-label b{font-size:9px;font-weight:normal;color:#6384ac}
+.give .lane-label b{color:#9986b1}
+.lane-label span{font-size:6px;color:#a4afc1;white-space:nowrap}
+.cards{display:flex;gap:9px;flex-wrap:wrap;align-items:flex-start}
+.card{width:43px;text-align:center}
+.card-art{position:relative;height:62px;border-radius:5px;overflow:hidden;background:#f2f7fd;border:1px solid #e1eaf7;padding:2px}
+.give .card-art{background:#f7f3fb;border-color:#ece5f5}
+.card-art img{position:relative;width:100%;height:100%;object-fit:contain;z-index:2}
+.fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;color:#bbcbe0;z-index:1}
+.card-caption{padding-top:5px}
+.card-caption b{display:block;font-size:8px;font-weight:normal;color:#6384ac;line-height:1.5}
+.give .card-caption b{color:#9986b1}
+.card-caption span{display:block;font-size:6px;color:#a4afc1;margin-top:3px;line-height:1.5}
+.contact{padding:8px 11px;background:#f8f9fc;border-top:1px solid #edf2f8}
+.contact-meta{display:flex;justify-content:space-between;gap:8px;color:#a4afc1;font-size:6px;line-height:1.6;margin-bottom:4px}
+.contact>b{display:block;color:#6282b2;font-size:8px;font-weight:normal;line-height:1.7;overflow-wrap:anywhere}
+.no-give{font-size:8px;color:#a4afc1;line-height:1.9;margin:15px 0}
+.exchange-page .tips{margin:10px 0 0;padding:9px 11px;border-radius:7px}
+.exchange-page .tips p{font-size:7px;line-height:1.9}
+.exchange-page .tips p+p{margin-top:5px}
+.exchange-page .notice{margin:0 0 11px;background:#faf6ed}
+.exchange-page .notice p{color:#ad9365}
+.empty{text-align:center;padding:23px 13px;background:#f8f9fc;border-radius:8px}
+.empty>span{font-size:25px;color:#c6b7db}
+.empty h3{margin:9px 0 7px;font-size:11px;font-weight:normal;line-height:1.9;color:#6983a7}
+.empty p{font-size:7px;color:#a4afc1;line-height:1.9}
+.pager{display:flex;justify-content:space-between;gap:8px;margin:12px 0;font-size:7px;color:#a4afc1;line-height:1.8}
+.pager b{font-weight:normal;color:#8199bd}
+.data-status{border-top:1px solid #edf2f8;padding-top:7px}
+.data-status p{font-size:6px;color:#a4afc1;line-height:1.9;overflow-wrap:anywhere}
+.exchange-page .notes{margin-bottom:14px}
+.exchange-page footer{padding:0 18px 15px;font-size:6px;letter-spacing:.5px}
+.exchange-page footer>span+span{font-size:8px}
