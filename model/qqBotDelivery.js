@@ -48,9 +48,10 @@ export function qqImage(event, image, bot = eventBot(event)) {
   if (typeof bot?.sdk?.[method] !== 'function') return null
   const file = Buffer.isBuffer(image) ? image : image?.file ?? image?.data?.file
   if (!file) return null
-  const part = { type: 'image', file }
-  // The installed raw, legacy and guild builders all accept raw arrays.
-  return { type: 'raw', data: [part] }
+  // Keep the standard image segment so the adapter can combine it with buttons.
+  return typeof globalThis.segment?.image === 'function'
+    ? globalThis.segment.image(file)
+    : { type: 'image', file }
 }
 
 export function qqDelivered(receipt) {

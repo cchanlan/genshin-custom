@@ -7,7 +7,7 @@ for (const group of [false,true]) test('QQBot QR uses own native image and origi
  let message
  const receipt=await sendBiliPcQr(event,'scan',png,async value=>{message=value;return {message_id:'native-id'}})
  assert.equal(receipt.message_id,'native-id')
- assert.equal(message[1].type,'raw');assert.equal(message[1].data[0].file,png)
+ assert.equal(message[1].type,'image');assert.equal(message[1].file,png)
  assert.equal(event.user_id,'opaque-openid');assert.equal(event.self_id,'bot:abc')
 })
 test('QQBot bot registry lookup is isolated to the current account',async()=>{
