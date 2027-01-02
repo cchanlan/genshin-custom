@@ -70,3 +70,85 @@ test('运行入口只接收非空Cookie，纯UID与B服扫码不进入米游社�
  const runtime=new Function('HolyCardService','NoteUser','MysApi',source)(HolyCardService,{create:async()=>fake},class{})
  const person=await runtime.user({user_id:'owner'});assert.deepEqual(person.accounts.map(a=>a.uid),['111111111'])
 })
+
+for (const [label, ids] of [
+  ['数字', [495568205, 822523856, 3889001246]],
+  ['字符串', ['495568205', '822523856', '3889001246']],
+  ['bigint', [495568205n, 822523856n, 3889001246n]],
+]) test(`纯${label}群成员列表不丢失身份`, async () => {
+  const result = await groupMembers({ self_id: '999999999', group_id: 'g', group: { getMemberList: async () => ids } })
+  assert.deepEqual([...result.members.keys()], ['495568205', '822523856', '3889001246'])
+  assert.equal(result.complete, true)
+})
+test('裸ID仍排除机器人并按字符串身份去重', async () => {
+  const result = await groupMembers({ self_id: 999999999, group_id: 'g', group: { getMemberList: async () => [999999999, 495568205, '495568205', null, undefined, {}, { error: true }, { user_id: 822523856, is_bot: true }] } })
+  assert.deepEqual([...result.members.keys()], ['495568205'])
+  assert.equal(result.complete, false)
+})
+test('Map的键优先于值，不能将昵称或冲突身份当成QQ号', async () => {
+  const result = await groupMembers({ self_id: 1, group_id: 2, group: { getMemberList: async () => new Map([[495568205, { user_id: 822523856, card: '正确名片' }], [3889001246, '缓存昵称']]) } })
+  assert.deepEqual([...result.members.keys()], ['495568205', '3889001246'])
+  assert.equal(result.members.get('495568205').name, '正确名片')
+})
+test('普通QQ对象列表、嵌套响应和对象字典保持兼容', async () => {
+  for (const response of [[{ user_id: 495568205, card: '群名片' }], { data: [495568205] }, { 495568205: { nickname: '昵称' } }]) {
+    const result = await groupMembers({ self_id: 1, group_id: 2, group: { getMemberList: async () => response } })
+    assert.deepEqual([...result.members.keys()], ['495568205'])
+    assert.equal(result.complete, true)
+  }
+})
+const officialBot = () => ({ adapter: { name: 'QQBot' }, addPerfix: id => id.startsWith('app:') ? id : 'app:' + id })
+test('QQBot裸OpenID保留前导零、仅加一次前缀且不泄露到昵称', async () => {
+  const bot = officialBot()
+  const result = await groupMembers({ self_id: 'bot', group_id: 'g', bot, group: { getMemberList: async () => ['000ABCD', 'app:000ABCD', '00012345678901234567890'] } })
+  assert.deepEqual([...result.members.keys()], ['app:000ABCD', 'app:00012345678901234567890'])
+  for (const member of result.members.values()) {
+    assert.equal(member.name, '群友')
+    assert.equal(member.qqLabel, '本群成员 · 按序号联系')
+  }
+})
+test('QQBot对象兼容openid及空字段回退，优先群昵称且过滤机器人', async () => {
+  const result = await groupMembers({ self_id: 'bot', group_id: 'g', bot: officialBot(), group: { getMemberList: async () => [
+    { user_id: '', member_openid: '000A', member_nickname: '本群名片', username: '用户昵称' },
+    { openid: '000B', nickname: '缓存名片' },
+    { member_openid: '000C', bot: true },
+  ] } })
+  assert.deepEqual([...result.members.keys()], ['app:000A', 'app:000B'])
+  assert.equal(result.members.get('app:000A').name, '本群名片')
+  assert.equal(result.members.get('app:000B').name, '缓存名片')
+})
+test('QQBot分页成员列表传递cursor，完整分页保留全部成员', async () => {
+  const cursors = []
+  const result = await groupMembers({ self_id: 'bot', group_id: 'g', bot: officialBot(), group: { getMemberList: async cursor => {
+    cursors.push(cursor)
+    return { data: cursor ? { members: [{ member_openid: '000B' }] } : { members: [{ member_openid: '000A' }], next_cursor: 'page-2' } }
+  } } })
+  assert.deepEqual(cursors, [undefined, 'page-2'])
+  assert.deepEqual([...result.members.keys()], ['app:000A', 'app:000B'])
+  assert.equal(result.complete, true)
+})
+test('QQBot列表失败仅使用本群观察缓存，不冒充完整群名单', async () => {
+  const result = await groupMembers({ self_id: 'bot', group_id: 'g', bot: officialBot(), group: {
+    getMemberList: async () => [{ member_openid: '000A' }, { error: true, next_cursor: 'failed-page' }],
+    getMemberMap: async () => new Map([['app:000B', { openid: '000B', nickname: '本群缓存' }]]),
+  } })
+  assert.deepEqual([...result.members.keys()], ['app:000A', 'app:000B'])
+  assert.equal(result.complete, false)
+})
+for (const official of [false, true]) test(`${official ? 'QQBot OpenID' : '普通QQ纯数字列表'}贯通候选查询、匹配、翻页与联系复核`, async () => {
+  const h = harness(), sender = official ? 'app:000A' : '495568205', target = official ? 'app:000B' : '822523856'
+  h.users.set(sender, h.users.get('A')); h.users.set(target, h.users.get('B'))
+  h.users.delete('A'); h.users.delete('B')
+  const ids = official ? ['000A', '000B'] : [495568205, 822523856]
+  Object.assign(h.event, { user_id: sender, group: { getMemberList: async () => ids }, ...(official ? { bot: officialBot() } : {}) })
+  h.service.members = groupMembers
+  const result = await h.service.query(h.event)
+  assert.deepEqual(h.calls, ['111111111', '222222222'])
+  assert.equal(result.matches.length, 1)
+  assert.equal(result.matches[0].member.id, target)
+  assert.equal(result.matches[0].mutual, true)
+  assert.equal((await h.service.page(h.event, 1)).matches[0].member.id, target)
+  const verified = await h.service.contact(h.event, 1, result.queryId)
+  assert.equal(verified.target, target)
+  if (official) assert.doesNotMatch(exchangeText(result), /000A|000B|app:/)
+})

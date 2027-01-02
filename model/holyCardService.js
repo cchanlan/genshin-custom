@@ -23,14 +23,17 @@ const safeName = text => String(text || '群友').replace(/[\x00-\x1f]/g, '').sl
 function normalizeMember(e, value, mapKey = '') {
   if (value?.error || value?.bot || value?.is_bot) return null
   const bot = eventBot(e)
-  let id = scalar(mapKey) || scalar(value?.user_id ?? value?.member_openid ?? value?.user_openid ?? value?.user?.id ?? value?.tiny_id ?? value?.id)
+  // List endpoints may return bare IDs; keyed Maps and member objects remain valid.
+  let id = [mapKey, value, value?.user_id, value?.member_openid, value?.user_openid, value?.openid, value?.user?.id, value?.tiny_id, value?.id].map(scalar).find(Boolean)
+  const official = isQQBot(e, bot)
   if (!id) return null
-  if (isQQBot(e, bot)) {
+  if (official) {
     if (isGuild(e)) id = id.startsWith('qg_') ? id : 'qg_' + id
     else if (typeof bot?.addPerfix === 'function') id = bot.addPerfix(id)
   }
   if ([e.self_id, bot?.uin, bot?.self_id].some(x => x != null && String(x) === id)) return null
-  return { id, name: safeName(value?.card || value?.nickname || value?.username || value?.user?.username || id), qqLabel: !isQQBot(e, bot) && /^\d{5,20}$/.test(id) ? `QQ ${id}` : '本群成员 · 按序号联系' }
+  // Official IDs are opaque: never use an OpenID as a visible fallback nickname.
+  return { id, name: safeName(value?.card || value?.member_nickname || value?.nickname || value?.username || value?.user?.username || (official ? '群友' : id)), qqLabel: !official && /^\d{5,20}$/.test(id) ? `QQ ${id}` : '本群成员 · 按序号联系' }
 }
 function memberRows(raw) {
   if (raw?.error || raw?.status === 'failed' || (raw?.retcode != null && Number(raw.retcode) !== 0)) return null
