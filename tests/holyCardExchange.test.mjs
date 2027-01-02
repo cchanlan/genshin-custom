@@ -152,3 +152,117 @@ for (const official of [false, true]) test(`${official ? 'QQBot OpenID' : '普�
   assert.equal(verified.target, target)
   if (official) assert.doesNotMatch(exchangeText(result), /000A|000B|app:/)
 })
+
+
+test('完整纯ID名单从本群Map补名片，但不恢复已退群缓存成员', async () => {
+  let forced
+  const result = await groupMembers({ self_id: 1, group_id: 2, user_id: '495568205', sender: { card: '我的群名片' }, group: {
+    getMemberList: async () => [495568205, 822523856],
+    getMemberMap: async (...args) => { forced = args; return new Map([[822523856, { card: '群里的小白', nickname: '账号昵称' }], [3889001246, { card: '旧成员' }]]) },
+  } })
+  assert.deepEqual([...result.members.keys()], ['495568205', '822523856'])
+  assert.equal(result.members.get('495568205').name, '我的群名片')
+  assert.equal(result.members.get('822523856').name, '群里的小白')
+  assert.equal(result.members.get('822523856').qqLabel, '本群成员 · 按序号联系')
+  assert.deepEqual(forced, [])
+  assert.equal(result.complete, true)
+})
+test('缓存读取失败仍可从当前连接当前群gml补昵称，不读取其他群', async () => {
+  const bot = { gml: new Map([['g', new Map([[495568205, { nickname: '本群昵称' }]])], ['other', new Map([[822523856, { card: '别群成员' }]])]]) }
+  const result = await groupMembers({ self_id: 1, group_id: 'g', bot, group: { getMemberList: async () => [495568205], getMemberMap: async () => { throw Error('unavailable') } } })
+  assert.deepEqual([...result.members.keys()], ['495568205'])
+  assert.equal(result.members.get('495568205').name, '本群昵称')
+})
+test('QQBot接口昵称与本群缓存群名片合并时，群名片优先且OpenID不变', async () => {
+  const result = await groupMembers({ self_id: 'bot', group_id: 'g', bot: officialBot(), group: {
+    getMemberList: async () => [{ member_openid: '000A', username: '账号昵称' }],
+    getMemberMap: async () => new Map([['app:000A', { openid: '000A', card: '官机群名片' }], ['app:000B', { card: '不应复活' }]]),
+  } })
+  assert.deepEqual([...result.members.keys()], ['app:000A'])
+  assert.equal(result.members.get('app:000A').name, '官机群名片')
+  assert.equal(result.complete, true)
+})
+test('昵称空白或以身份ID兜底时均不展示号码，合法昵称先清理再选取', async () => {
+  const result = await groupMembers({ self_id: 1, group_id: 2, group: { getMemberList: async () => [495568205, { user_id: 822523856, card: ' \n ', nickname: '  正常昵称  ' }, { user_id: 3889001246, nickname: '3889001246' }] } })
+  assert.equal(result.members.get('495568205').name, '群友')
+  assert.equal(result.members.get('822523856').name, '正常昵称')
+  assert.equal(result.members.get('3889001246').name, '群友')
+  assert.ok([...result.members.values()].every(m => !m.qqLabel.includes(m.id)))
+})
+for (const official of [false, true]) test(`${official ? 'QQBot' : '普通QQ'}缺少群名片时按当前群pickMember补齐，查询与联系仍使用内部ID`, async () => {
+  const h = harness(), bot = official ? officialBot() : undefined, sender = official ? 'app:000A' : '495568205', target = official ? 'app:000B' : '822523856'
+  h.users.set(sender, h.users.get('A')); h.users.set(target, h.users.get('B')); h.users.delete('A'); h.users.delete('B')
+  const requested = []
+  Object.assign(h.event, { user_id: sender, bot, sender: { card: '发起者群名片' }, group: {
+    getMemberList: async () => official ? ['000A', '000B', '000C'] : [495568205, 822523856, 3889001246],
+    pickMember: id => ({ getInfo: async () => { requested.push(id); return { card: '圣牌交换小伙伴', nickname: '账号昵称' } } }),
+  } })
+  h.service.members = groupMembers
+  const result = await h.service.query(h.event)
+  assert.equal(result.nickname, '发起者群名片')
+  assert.equal(result.matches[0].member.name, '圣牌交换小伙伴')
+  assert.deepEqual(requested, [target])
+  assert.equal((await h.service.contact(h.event, 1, result.queryId)).target, target)
+  assert.doesNotMatch(exchangeText(result), /495568205|822523856|000A|000B|app:/)
+})
+test('QQBot原生成员详情接口仅接收removePerfix后的原始OpenID', async () => {
+  const h = harness(), requested = [], bot = { ...officialBot(), removePerfix: id => id.replace(/^app:/, '') }
+  h.users.set('app:000A', h.users.get('A')); h.users.set('app:000B', h.users.get('B'))
+  Object.assign(h.event, { bot, user_id: 'app:000A', sender: { card: '发起者' }, group: {
+    getMemberList: async () => ['000A', '000B'],
+    getGroupMemberInfo: async id => { requested.push(id); return { member_nickname: '官机原生群名片', username: '普通昵称' } },
+  } })
+  h.service.members = groupMembers
+  const result = await h.service.query(h.event)
+  assert.equal(result.matches[0].member.name, '官机原生群名片')
+  assert.deepEqual(requested, ['000B'])
+})
+test('补昵称失败不影响库存匹配，继续显示已有昵称且不暴露QQ号', async () => {
+  const h = harness()
+  h.event.group = { pickMember: () => ({ getInfo: async () => { throw Error('lookup failed') } }) }
+  const result = await h.service.query(h.event)
+  assert.equal(result.matches[0].member.name, '小白')
+  assert.equal(result.matches.length, 1)
+})
+test('翻页会更新群名片，兼容旧结果中的号码昵称和QQ标签', async () => {
+  const h = harness()
+  const result = await h.service.query(h.event)
+  const storedKey = [...h.db.keys()].find(k => k.includes('result'))
+  const saved = JSON.parse(h.db.get(storedKey)); saved.matches[0].member.name = 'B'; saved.matches[0].member.qqLabel = 'QQ 822523856'; h.db.set(storedKey, JSON.stringify(saved))
+  h.group.members.get('B').name = '新群名片'
+  const page = await h.service.page(h.event, 1)
+  assert.equal(page.matches[0].member.name, '新群名片')
+  assert.equal(page.matches[0].member.qqLabel, '本群成员 · 按序号联系')
+  assert.equal(page.matches[0].rank, result.matches[0].rank)
+})
+test('同一群友多个角色只补一次资料，保留独立UID', async () => {
+  const h = harness(); let lookups = 0
+  h.users.get('B').accounts.push(account('333333333', 'B')); h.payload.set('333333333', raw(0, 3))
+  h.event.group = { pickMember: () => ({ getInfo: async () => { lookups++; return { card: '同一位群友' } } }) }
+  h.group.members.get('A').nameRank = 3
+  const result = await h.service.query(h.event)
+  assert.equal(lookups, 1)
+  assert.equal(result.matches.length, 2)
+  assert.ok(result.matches.every(m => m.member.name === '同一位群友'))
+})
+test('图片模板不再读取旧结果中的QQ号标签', async () => {
+  const template = await fs.readFile(new URL('../resources/html/holyCard/index.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(template, /member\.qqLabel/)
+  assert.match(template, /member\.name/)
+})
+
+test('补昵称期间退群的成员不会出现在最终查询图中', async () => {
+  const h = harness()
+  h.group.members.get('A').nameRank = 3
+  h.event.group = { pickMember: () => ({ getInfo: async () => { h.group.members.delete('B'); return { card: '已经退群' } } }) }
+  const result = await h.service.query(h.event)
+  assert.equal(result.matches.length, 0)
+})
+test('翻页补昵称期间退出匹配的成员不会展示或改变联系序号', async () => {
+  const h = harness()
+  await h.service.query(h.event)
+  h.group.members.get('A').nameRank = 3
+  h.event.group = { pickMember: () => ({ getInfo: async () => { await h.service.participation({ ...h.event, user_id: 'B' }, false); return { card: '已退出匹配' } } }) }
+  const result = await h.service.page(h.event, 1)
+  assert.equal(result.matches.length, 0)
+})
