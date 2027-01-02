@@ -3,7 +3,7 @@
 import { eventBot, isQQBot } from './qqBotDelivery.js'
 import { helpModules } from './gsHelp.js'
 
-// 按钮指令只在这里维护：open 点击直接发送，fill 只填入输入框、补完参数后再发。
+// 按钮指令只在这里维护：open 点击直接回调，fill 只填入输入框、补完参数或确认后再发。
 const open = (text, input, module) => ({ text, input, module, send: true })
 const fill = (text, input, module) => ({ text, input, module, send: false })
 
@@ -192,7 +192,11 @@ export function appendQQBotButtons(e, message, menu) {
   if (groupEvent(e) && !owner) return message
   try {
     const rows = menu.rows.map(row => row.map(button => ({
-      text: button.text, input: button.input, send: button.send, clicked_text: button.text,
+      text: button.text, clicked_text: button.text,
+      // input 优先于 callback；直接执行按钮不能同时保留 input。
+      ...(button.send
+        ? { callback: button.input, toCallback: true }
+        : { input: button.input, send: false }),
       ...(groupEvent(e) ? { permission: [owner] } : {}),
       QQBot: { render_data: { style: 0 }, action: { unsupport_tips: `请发送 ${button.input}` } },
     })))

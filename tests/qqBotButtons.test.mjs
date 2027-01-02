@@ -38,7 +38,8 @@ test('群聊键盘带 owner 权限，私聊不带；同一事件只附一次', (
     assert.equal(out[1].rows.length, 3)
     assert.ok(out[1].rows.every(row => row.length === 3))
     const first = out[1].rows[0][0]
-    assert.equal(first.text, '日常'); assert.equal(first.input, '#原神日常'); assert.equal(first.send, true)
+    assert.equal(first.text, '日常'); assert.equal(first.callback, '#原神日常'); assert.equal(first.toCallback, true)
+    assert.equal('input' in first, false); assert.equal('send' in first, false)
     assert.deepEqual(first.permission, ['USER_OPENID'])
     assert.equal(first.clicked_text, '日常')
     assert.equal(first.QQBot.action.unsupport_tips, '请发送 #原神日常')
@@ -118,4 +119,45 @@ test('带参数的指令沿用所属模块键盘（#原神圣牌交换 等）', 
   assert.equal(menuForQQBotEvent(qqbot({ msg: '#原石预估' })).title, '资讯')
   assert.equal(menuForQQBotEvent(qqbot({ msg: '#十连 2' })).title, '玩法')
   assert.equal(menuForQQBotEvent(qqbot({ msg: '#深渊十二层' })).title, '角色')
+})
+
+
+test('所有菜单的直接执行按钮走回调，填写与确认按钮不自动执行', () => {
+  withSegment(() => {
+    for (const id of ['', ...Object.keys(BUTTON_ACTIONS)]) {
+      const menu = buildQQBotMenu(id)
+      for (const isGroup of [true, false]) {
+        const e = qqbot({ isGroup, group_id: isGroup ? 'GROUP_OPENID' : undefined })
+        const buttons = appendQQBotButtons(e, '结果', menu).at(-1).rows.flat()
+        assert.equal(buttons.length, menu.rows.flat().length)
+        menu.rows.flat().forEach((action, i) => {
+          const button = buttons[i]
+          if (action.send) {
+            assert.equal(button.callback, action.input)
+            assert.equal(button.toCallback, true)
+            assert.equal('input' in button, false)
+            assert.equal('send' in button, false)
+          } else {
+            assert.equal(button.input, action.input)
+            assert.equal(button.send, false)
+            assert.equal('callback' in button, false)
+            assert.equal('toCallback' in button, false)
+          }
+        })
+      }
+    }
+  })
+})
+
+test('回调事件保留原事件上下文并可继续使用后续菜单', () => {
+  withSegment(() => {
+    for (const msg of ['#原神帮助', '#原神日常', '#原石']) {
+      const e = qqbot({ msg, raw_message: msg, sub_type: 'callback', event_id: 'INTERACTION_CREATE_test', message_id: 'event_INTERACTION_CREATE_test' })
+      const out = appendQQBotButtons(e, { type: 'image', file: 'fixture' })
+      assert.equal(out.at(-1).type, 'button')
+      assert.ok(out.at(-1).rows.flat().some(b => b.callback === (msg === '#原神帮助' ? '#原神日常' : '#原神帮助')))
+      assert.equal(e.event_id, 'INTERACTION_CREATE_test')
+      assert.equal(e.user_id, 'USER_OPENID')
+    }
+  })
 })
